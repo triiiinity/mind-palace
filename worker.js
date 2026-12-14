@@ -88,7 +88,14 @@ async function room(request, env, code) {
   if (request.method === "PUT") {
     const text = await request.text();
     if (text.length > MAX) return json({ error: "too big" }, 413);
-    try { if (!JSON.parse(text).room) throw 0; } catch (e) { return json({ error: "not a room" }, 400); }
+    let incoming;
+    try { incoming = JSON.parse(text); if (!incoming.room) throw 0; } catch (e) { return json({ error: "not a room" }, 400); }
+    // two devices: never let an older copy of the room overwrite a newer one
+    const had = await env.KV.get(key);
+    if (had && incoming.savedAt) {
+      let was = 0; try { was = JSON.parse(had).savedAt || 0; } catch (e) {}
+      if (was > incoming.savedAt) return json({ error: "a newer copy is saved", savedAt: was }, 409);
+    }
     await env.KV.put(key, text);
     return json({ saved: new Date().toISOString() });
   }

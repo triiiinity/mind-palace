@@ -490,3 +490,8 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 #rm-snacks { margin-bottom: var(--g); }
 #rm-snacks .g-fadd { margin-top: var(--g); }
 @media (max-width: 760px) { .g-fboth { display: block; } .g-fright { margin-top: var(--g); } }
+
+/* save code */
+.g-code { font: 700 20px/calc(var(--g) * 2) ui-monospace, "Courier New", monospace; height: calc(var(--g) * 2); letter-spacing: .04em; user-select: all; }
+.room .g-row .rm-file { cursor: pointer; }
+.room .g-row .rm-file:hover, #rm-sdl:hover { text-decoration: underline; text-underline-offset: 3px; }

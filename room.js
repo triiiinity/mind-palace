@@ -35,8 +35,11 @@
 
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem("room:" + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
+    set(k, v) { if (catchingUp) return; try { localStorage.setItem("room:" + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
   };
+  let catchingUp = false;      // true while this page swaps in your other device's newer room and reloads: nothing old gets saved over it
+  // when this device last changed something, as the page opens (for catching up with your other device)
+  const OPENED_AT = store.get("localAt", 0);
   // museum answers are cached so pages open fast; keep that cache under about 1.5 MB so the browser's
   // storage (about 5 MB for the whole site) always has room for your own things
   (function pruneCache() {
@@ -71,6 +74,7 @@
   let share = store.get("share", null) || { roomName: R.ROOM_NAME || "my room", artist: true, instagram: "", now: (R.NOW || []).map((x) => ({ ...x })), posts: [] };
 
   function saveAll() {
+    store.set("localAt", Date.now());
     store.set("mine", mine); store.set("dismissed", dismissed); store.set("lineAdds", lineAdds);
     store.set("collection", collection); store.set("ideas", ideas); store.set("commissions", commissions);
     store.set("palace", palace); store.set("legend", legend);
@@ -269,7 +273,7 @@
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
   const PAGE_LIST = [["home", "home"], ["collection", "collection"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
-    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"]];
+    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["save", "save code"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
   const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "picker", progress: "order", notes: "home",
@@ -328,7 +332,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -1765,7 +1769,7 @@
   }
 
   function exportData() {
-    return { room: 4, exported: new Date().toISOString(), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
+    return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
       fit, grids: pieces, things };
   }
 
@@ -1826,15 +1830,21 @@
   const makeCode = (name) => (plain(name).replace(/[^a-z0-9]+/g, "").slice(0, 16) || "room") + "-" +
     Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => "abcdefghjkmnpqrstuvwxyz23456789"[n % 31]).join("");
 
+  let caughtUp = false, savePending = false;     // no saving online until this device has caught up (see pullCloud)
   function cloudSoon() {
+    store.set("localAt", Date.now());
     if (!share.code || !gardenReady) return;
+    if (!caughtUp) { savePending = true; return; }
     clearTimeout(cloudTimer);
     cloudTimer = setTimeout(cloudSave, 4000);
   }
   async function cloudSave() {
     if (!share.code) return false;
     try {
-      const r = await fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(exportData()) });
+      const data = exportData();
+      const r = await fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+      if (r.ok) store.set("pushedAt", data.savedAt);
+      if (r.status === 409) { pullCloud().then((newer) => { if (newer) location.reload(); }); return false; }   // your other device saved something newer
       cloudState = r.ok ? "saved " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase() : r.status === 503 ? "online saving isn't switched on yet" : "couldn't save (" + r.status + ")";
       store.set("cloudAt", r.ok ? Date.now() : store.get("cloudAt", 0));
     } catch (e) { cloudState = "couldn't reach the site (saved in this browser)"; }
@@ -3737,10 +3747,13 @@
     { key: "pink-flamingo", title: "pink flamingo", tags: ["plush"] },
     { key: "manatee", title: "manatee", tags: ["plush"] },
     { key: "pink-cow", title: "pink cow", tags: ["plush"] },
-    { key: "union-jack-wallet", title: "union jack wallet", tags: ["wallet"] }
+    { key: "union-jack-wallet", title: "union jack wallet", tags: ["wallet"] },
+    { key: "master-chief", title: "master chief", tags: ["figure"] },
+    { key: "sand-dollar-1988", title: "sand dollar, 1988", tags: ["ornament"] },
+    { key: "painted-oval", title: "painted oval", tags: ["keepsake"] }
   ];
   async function bringStarters() {
-    const had = new Set(store.get("thingsStarted", []));
+    const had = new Set(store.get("thingsStarted", []).concat(things.map((t) => t.starter).filter(Boolean)));
     const todo = STARTER.filter((x) => !had.has(x.key));
     if (!todo.length) return false;
     for (const x of todo) {
@@ -3748,7 +3761,7 @@
         const get = (f) => fetch("things/" + x.key + "-" + f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
         const [px, cut, orig] = await Promise.all([get("pixel.png"), get("cut.png"), get("orig.jpg")]);
         const pixel = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(px); });
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared" };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key };
         const im = await blobImage(px), cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
         const c = cv.getContext("2d"); c.drawImage(im, 0, 0);
         const d = c.getImageData(0, 0, PIXELS, PIXELS).data; let r = 0, g = 0, b = 0, n = 0;
@@ -4094,6 +4107,86 @@
     window.onresize = () => { if (root.dataset.page === "grids") { clearTimeout(showGrids.rt); showGrids.rt = setTimeout(drawBoard, 150); } };
   }
 
+
+  /* ============================================================
+     SAVE CODE + SYNC between your computer and your phone.
+     Every change is saved online under your save code a few seconds
+     later. When the site opens (or you come back to it), it checks
+     online: if the room there is newer (you used your other device),
+     this one catches up. Whichever device changed last wins.
+     ============================================================ */
+  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things"];
+  async function pullCloud(since, force) {
+    if (!share.code) return false;
+    try {
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch("/api/room/" + encodeURIComponent(share.code), { cache: "no-store", signal: ctl.signal });
+      clearTimeout(tm);
+      if (!r.ok) return false;
+      const d = await r.json();
+      const there = d.savedAt || 0, here = since == null ? store.get("localAt", 0) : since;
+      if (there > here || force) {
+        ROOM_KEYS.forEach((k) => { if (d[k] !== undefined) store.set(k, d[k]); });
+        if (d.share) store.set("share", { ...d.share, code: share.code });
+        store.set("localAt", there);
+        catchingUp = true; clearTimeout(cloudTimer); cloudTimer = null;
+        return true;
+      }
+      if (store.get("localAt", 0) > there) cloudSave();
+    } catch (e) { /* offline: keep going with what's here */ }
+    return false;
+  }
+  // leaving the page (or switching apps): save right away instead of in a few seconds
+  document.addEventListener("visibilitychange", () => {
+    if (catchingUp) return;
+    if (document.visibilityState === "hidden") {
+      if (share.code && store.get("localAt", 0) > store.get("pushedAt", 0)) {
+        clearTimeout(cloudTimer); cloudTimer = null;
+        fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(exportData()) }).catch(() => {});
+      }
+    } else if (store.get("localAt", 0) <= store.get("pushedAt", 0)) {
+      pullCloud().then((newer) => { if (newer) location.reload(); });
+    }
+  });
+
+  function showSave() {
+    const v = $("rm-view");
+    const at = store.get("cloudAt", 0);
+    v.innerHTML = `
+      ${share.code
+        ? `<div class="g-row rm-why">your save code</div>
+           <div class="g-code">${esc(share.code)}</div>
+           <div class="g-row"><button type="button" id="rm-scopy">copy</button><button type="button" id="rm-snow">save now</button><span class="rm-why" id="rm-cloudst">${at ? "last saved " + new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).toLowerCase() : ""}</span></div>`
+        : `<div class="g-row"><button type="button" id="rm-smake">make my save code</button></div>`}
+      <div class="g-row rm-why g-gap">open your room on this device</div>
+      <form class="g-bar" id="rm-sopen" autocomplete="off"><input name="code" placeholder="type a save code" aria-label="save code" autocapitalize="none" spellcheck="false"><button type="submit">open</button></form>
+      <div class="g-row rm-why" id="rm-sst"></div>
+      <div class="g-row rm-why g-gap">backup</div>
+      <div class="g-row"><button type="button" id="rm-sdl">download a backup</button><label class="rm-file">restore a backup<input type="file" id="rm-simport" accept=".json" hidden></label></div>`;
+    if ($("rm-scopy")) $("rm-scopy").addEventListener("click", (e) => { if (navigator.clipboard) navigator.clipboard.writeText(share.code); e.target.textContent = "copied"; });
+    if ($("rm-snow")) $("rm-snow").addEventListener("click", async () => { $("rm-cloudst").textContent = "saving…"; await cloudSave(); });
+    if ($("rm-smake")) $("rm-smake").addEventListener("click", async () => { share.code = makeCode("trinity"); store.set("setup", true); saveAll(); await cloudSave(); showSave(); });
+    $("rm-sopen").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = e.target.code.value.trim().toLowerCase(); if (!code) return;
+      $("rm-sst").textContent = "opening…";
+      try {
+        share.code = code; store.set("share", share); store.set("localAt", 0);
+        const newer = await pullCloud(0, true);
+        if (!newer) throw new Error("no room with that code");
+        location.hash = "#home"; location.reload();
+      } catch (err) { $("rm-sst").textContent = err.message; }
+    });
+    $("rm-sdl").addEventListener("click", exportAll);
+    $("rm-simport").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; f.text().then((t) => { importData(JSON.parse(t)); showSave(); $("rm-sst").textContent = "restored"; }).catch(() => { $("rm-sst").textContent = "that file isn't a room backup"; }); });
+  }
+
   gardenReady = true;
   route();
+  // catch up with your other device (once, when the site opens)
+  pullCloud(OPENED_AT).then((newer) => {
+    if (newer) return location.reload();
+    caughtUp = true;
+    if (savePending) cloudSoon();
+  });
 })();

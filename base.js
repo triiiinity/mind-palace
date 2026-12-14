@@ -29,7 +29,8 @@ const MENU = [
   ["order", "order of operations", "steps"],
   ["goals", "goals", "flag"],
   ["fitness", "fitness", "walk"],
-  ["grids", "grids", "grids"]
+  ["grids", "grids", "grids"],
+  ["save", "save code", "key"]
 ];
 /* MENU_TOP = how many grid squares down from the top the first square sits;
    MENU_EVERY = a square every this many rows (1 = stacked, 2 = one empty square between). */
@@ -48,6 +49,7 @@ const MENU_ICONS = {
   steps: `<path d="M3 11.5h3v-3h3v-3h3v-3"/>`,
   flag: `<path d="M4 13V2.5M4 3h7.5l-1.5 2.5 1.5 2.5H4"/>`,
   walk: `<circle cx="8" cy="3" r="1.2"/><path d="M7.5 5.5 6 9l2 1.5L7 13.5M7.5 5.5l2 2.5 2 .5M6.5 7l-2 1.5M6 9l-2 4"/>`,
+  key: `<circle cx="5" cy="7.5" r="2.5"/><path d="M7.5 7.5h5.5M11 7.5v2M12.5 7.5v1.5"/>`,
   grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
 };
 
