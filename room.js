@@ -3686,29 +3686,106 @@
     ctx.putImageData(im, 0, 0);
     return cv;
   }
-  // THE PIXELS: the cut-out made small (48 x 48), with hard edges (each pixel is there or it isn't)
-  function pixelOf(cut) {
-    let src = cut;
-    while (src.width / 2 > PIXELS) {        // halve a few times first, so the colors average nicely
-      const h = document.createElement("canvas"); h.width = h.height = Math.round(src.width / 2);
-      const c = h.getContext("2d"); c.imageSmoothingQuality = "high"; c.drawImage(src, 0, 0, h.width, h.height); src = h;
-    }
-    const cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
-    const ctx = cv.getContext("2d", { willReadFrequently: true });
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(src, 0, 0, PIXELS, PIXELS);
-    const im = ctx.getImageData(0, 0, PIXELS, PIXELS), d = im.data;
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] < 110) { d[i + 3] = 0; continue; }
-      const a = d[i + 3] / 255;   // edge pixels: their color without the see-through
-      d[i] = Math.min(255, d[i] / a); d[i + 1] = Math.min(255, d[i + 1] / a); d[i + 2] = Math.min(255, d[i + 2] / a); d[i + 3] = 255;
-      r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-    }
-    ctx.putImageData(im, 0, 0);
-    const avg = n ? toHex(r / n, g / n, b / n) : "#808080";
-    return { url: cv.toDataURL("image/png"), avg };
+  /* THE PIXELS, in pixel-art style: the cut-out made 48 x 48 with a small set of
+     its own colors (14), smooth flat areas instead of photo texture, and no stray
+     single pixels. Pale colors (a soft pink on white) are kept as their own colors.
+     The same recipe as the things Claude prepares (things/…-pixel.png). */
+  const PIXEL_STYLE = 2;
+  const srgb = (v) => { v /= 255; return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92; };
+  const unsrgb = (v) => { v = v > 0.0031308 ? 1.055 * Math.pow(v, 1 / 2.4) - 0.055 : 12.92 * v; return Math.max(0, Math.min(255, Math.round(v * 255))); };
+  function toLab(r, g, b) {
+    const R = srgb(r), G = srgb(g), B = srgb(b);
+    const f = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+    const x = f((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047), y = f(R * 0.2126 + G * 0.7152 + B * 0.0722), z = f((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883);
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
   }
+  function fromLab(L, a, b) {
+    const y = (L + 16) / 116, x = a / 500 + y, z = y - b / 200;
+    const fi = (t) => t * t * t > 0.008856 ? t * t * t : (t - 16 / 116) / 7.787;
+    const X = fi(x) * 0.95047, Y = fi(y), Z = fi(z) * 1.08883;
+    return [unsrgb(X * 3.2406 - Y * 1.5372 - Z * 0.4986), unsrgb(-X * 0.9689 + Y * 1.8758 + Z * 0.0415), unsrgb(X * 0.0557 - Y * 0.2040 + Z * 1.0570)];
+  }
+  function pixelOf(cut) {
+    const N = PIXELS, M = N * 2;
+    // 1. smooth the photo texture: down to 96, a soft median, then down to 48
+    let src = cut;
+    while (src.width / 2 > M) { const h = document.createElement("canvas"); h.width = h.height = Math.round(src.width / 2); const c = h.getContext("2d"); c.imageSmoothingQuality = "high"; c.drawImage(src, 0, 0, h.width, h.height); src = h; }
+    const mid = document.createElement("canvas"); mid.width = mid.height = M;
+    const mc = mid.getContext("2d", { willReadFrequently: true }); mc.imageSmoothingQuality = "high"; mc.drawImage(src, 0, 0, M, M);
+    const md = mc.getImageData(0, 0, M, M), d0 = md.data, d1 = new Uint8ClampedArray(d0);
+    for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) for (let ch = 0; ch < 3; ch++) {
+      const v = [];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) v.push(d0[((y + dy) * M + x + dx) * 4 + ch]);
+      v.sort((a, b) => a - b); d1[(y * M + x) * 4 + ch] = v[4];
+    }
+    md.data.set(d1); mc.putImageData(md, 0, 0);
+    const cv = document.createElement("canvas"); cv.width = cv.height = N;
+    const ctx = cv.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(mid, 0, 0, N, N);
+    const im = ctx.getImageData(0, 0, N, N), d = im.data;
+    // 2. a few colors, picked from the thing itself (color differences count more than light/dark)
+    const CW = 1.8, K = 14, pts = [], at = [];
+    for (let p = 0; p < N * N; p++) { if (d[p * 4 + 3] < 120) continue; const l = toLab(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]); pts.push([l[0], l[1] * CW, l[2] * CW]); at.push(p); }
+    const out = new Uint8ClampedArray(N * N * 4);
+    if (pts.length) {
+      const dist = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+      const cent = [pts[Math.floor(pts.length / 2)].slice()];
+      while (cent.length < Math.min(K, pts.length)) {          // spread the starting colors out
+        let best = 0, bi = 0;
+        pts.forEach((q, i) => { const m = Math.min(...cent.map((c) => dist(q, c))); if (m > best) { best = m; bi = i; } });
+        if (best < 1) break; cent.push(pts[bi].slice());
+      }
+      let lab = new Array(pts.length).fill(0);
+      for (let it = 0; it < 24; it++) {
+        lab = pts.map((q) => { let bi = 0, bd = Infinity; cent.forEach((c, i) => { const e = dist(q, c); if (e < bd) { bd = e; bi = i; } }); return bi; });
+        const sum = cent.map(() => [0, 0, 0, 0]);
+        pts.forEach((q, i) => { const s = sum[lab[i]]; s[0] += q[0]; s[1] += q[1]; s[2] += q[2]; s[3]++; });
+        sum.forEach((s, i) => { if (s[3]) cent[i] = [s[0] / s[3], s[1] / s[3], s[2] / s[3]]; });
+      }
+      // a little more contrast and color in the palette
+      const pal = cent.map((c) => fromLab(Math.min(100, Math.max(0, (c[0] - 50) * 1.12 + 50)), c[1] / CW * 1.3, c[2] / CW * 1.3));
+      const idx = new Int16Array(N * N).fill(-1);
+      at.forEach((p, i) => { idx[p] = lab[i]; });
+      // 3. tidy: a lone pixel unlike all 4 neighbours takes the most common neighbour color
+      for (let pass = 0; pass < 2; pass++) {
+        const nx = idx.slice();
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const p = y * N + x; if (idx[p] < 0) continue;
+          const nb = [[y - 1, x], [y + 1, x], [y, x - 1], [y, x + 1]].filter(([yy, xx]) => yy >= 0 && xx >= 0 && yy < N && xx < N && idx[yy * N + xx] >= 0).map(([yy, xx]) => idx[yy * N + xx]);
+          if (nb.length && !nb.includes(idx[p])) { const cnt = {}; nb.forEach((v) => { cnt[v] = (cnt[v] || 0) + 1; }); nx[p] = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]; }
+        }
+        idx.set(nx);
+      }
+      for (let p = 0; p < N * N; p++) if (idx[p] >= 0) { const c = pal[idx[p]]; out[p * 4] = c[0]; out[p * 4 + 1] = c[1]; out[p * 4 + 2] = c[2]; out[p * 4 + 3] = 255; }
+    }
+    im.data.set(out); ctx.putImageData(im, 0, 0);
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < out.length; i += 4) if (out[i + 3]) { r += out[i]; g += out[i + 1]; b += out[i + 2]; n++; }
+    return { url: cv.toDataURL("image/png"), avg: n ? toHex(r / n, g / n, b / n) : "#808080" };
+  }
+  // the things already in the collection get the new style once: prepared ones from things/, yours from their cut-out photo
+  async function restylePixels() {
+    let changed = false;
+    for (const t of things.slice()) {
+      if ((t.px || 1) >= PIXEL_STYLE) continue;
+      try {
+        if (t.starter) {
+          const r = await fetch("things/" + t.starter + "-pixel.png"); if (!r.ok) continue;
+          const blob = await r.blob();
+          t.pixel = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); });
+        } else {
+          const blob = await thingBlob(t.id, "c"); if (!blob) continue;
+          const img = await blobImage(blob), side = Math.max(img.naturalWidth, img.naturalHeight);
+          const sq = document.createElement("canvas"); sq.width = sq.height = side;
+          sq.getContext("2d").drawImage(img, (side - img.naturalWidth) / 2, (side - img.naturalHeight) / 2);
+          const px = pixelOf(sq); t.pixel = px.url; t.color = px.avg;
+        }
+        t.px = PIXEL_STYLE; changed = true;
+      } catch (e) { /* try again next time */ }
+    }
+    if (changed) saveThings();
+    return changed;
+  }
+
   async function makeThing(file, status) {
     const img = await blobImage(file);
     // ALREADY CUT OUT (a PNG with a see-through background, like the ones Claude makes):
@@ -3723,7 +3800,7 @@
         const k = sq.width / side;
         sq.getContext("2d").drawImage(cv, (side - cv.width) / 2 * k, (side - cv.height) / 2 * k, cv.width * k, cv.height * k);
         const px = pixelOf(sq);
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared" };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared", px: PIXEL_STYLE };
         await thingPut(t.id, "o", file);
         await thingPut(t.id, "c", await canvasBlob(sq));
         return t;
@@ -3737,7 +3814,7 @@
     const orig = await canvasBlob(oc, "image/jpeg", 0.9);
     const cut = cutOut(oc);
     const px = pixelOf(cut);
-    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40 };
+    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40, px: PIXEL_STYLE };
     await thingPut(t.id, "o", orig);
     await thingPut(t.id, "c", await canvasBlob(cut));
     return t;
@@ -3805,7 +3882,7 @@
         const get = (f) => fetch("things/" + x.key + "-" + f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
         const [px, cut, orig] = await Promise.all([get("pixel.png"), get("cut.png"), get("orig.jpg")]);
         const pixel = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(px); });
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key, px: PIXEL_STYLE };
         const im = await blobImage(px), cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
         const c = cv.getContext("2d"); c.drawImage(im, 0, 0);
         const d = c.getImageData(0, 0, PIXELS, PIXELS).data; let r = 0, g = 0, b = 0, n = 0;
@@ -3821,7 +3898,7 @@
 
   function showThings() {
     const v = $("rm-view");
-    if (!showThings.started && caughtUp) { showThings.started = true; bringStarters().then((got) => { if (got && root.dataset.page === "collection") showThings(); }); }
+    if (!showThings.started && caughtUp) { showThings.started = true; bringStarters().then(restylePixels).then((got) => { if (root.dataset.page === "collection") showThings(); }); }
     const tags = [...new Set(things.flatMap((t) => t.tags))].sort();
     v.innerHTML = `
       <div class="g-row g-ttop">
@@ -3940,7 +4017,7 @@
       if (t.cutBy === "prepared" && !turn && !tolStep) return;
       delete t.cutBy;
       const cut = cutOut(await blobImage(orig), t.tol), px = pixelOf(cut);
-      t.pixel = px.url; t.color = px.avg;
+      t.pixel = px.url; t.color = px.avg; t.px = PIXEL_STYLE;
       await thingPut(t.id, "c", await canvasBlob(cut));
       cutUrls.delete(t.id);
       saveThings();
