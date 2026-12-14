@@ -3655,6 +3655,23 @@
     o.drawImage(cv, x0, y0, x1 - x0 + 1, y1 - y0 + 1, (pad + (side - (x1 - x0 + 1)) / 2) * sc, (pad + (side - (y1 - y0 + 1)) / 2) * sc, (x1 - x0 + 1) * sc, (y1 - y0 + 1) * sc);
     return out;
   }
+  /* THE COLOR CHECK: lamps make a white sheet look yellow. The background (the
+     brightest stuff around the edges) should be white, so every color is shifted
+     by the same amount that makes it white, and a little brighter. */
+  function whiteBalance(cv) {
+    const ctx = cv.getContext("2d", { willReadFrequently: true }), W = cv.width, H = cv.height;
+    const im = ctx.getImageData(0, 0, W, H), d = im.data, edge = [];
+    const take = (x, y) => { const i = (y * W + x) * 4; edge.push([d[i], d[i + 1], d[i + 2]]); };
+    const band = Math.round(Math.min(W, H) * 0.08);
+    for (let y = 0; y < H; y += 3) for (let x = 0; x < W; x += 3) if (x < band || y < band || x > W - band || y > H - band) take(x, y);
+    edge.sort((a, b) => (b[0] + b[1] + b[2]) - (a[0] + a[1] + a[2]));
+    const top = edge.slice(Math.floor(edge.length * 0.1), Math.floor(edge.length * 0.5));    // the bright sheet, not its shadows
+    const mid = [0, 1, 2].map((c) => { const v = top.map((p) => p[c]).sort((a, b) => a - b); return v[v.length >> 1] || 245; });
+    const gain = mid.map((m) => Math.min(1.6, Math.max(0.8, 245 / Math.max(1, m))));
+    for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * gain[0]); d[i + 1] = Math.min(255, d[i + 1] * gain[1]); d[i + 2] = Math.min(255, d[i + 2] * gain[2]); }
+    ctx.putImageData(im, 0, 0);
+    return cv;
+  }
   // THE PIXELS: the cut-out made small (48 x 48), with hard edges (each pixel is there or it isn't)
   function pixelOf(cut) {
     let src = cut;
@@ -3684,6 +3701,7 @@
     const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
     const oc = document.createElement("canvas"); oc.width = Math.round(img.naturalWidth * k); oc.height = Math.round(img.naturalHeight * k);
     oc.getContext("2d").drawImage(img, 0, 0, oc.width, oc.height);
+    whiteBalance(oc);
     const orig = await canvasBlob(oc, "image/jpeg", 0.9);
     const cut = cutOut(oc);
     const px = pixelOf(cut);
@@ -3713,8 +3731,40 @@
     return list;
   }
 
+  /* THINGS MADE FOR YOU: cut out + pixelated ahead of time (in the things/ folder).
+     Each one comes into your collection once; delete it and it stays deleted. */
+  const STARTER = [
+    { key: "pink-flamingo", title: "pink flamingo", tags: ["plush"] },
+    { key: "manatee", title: "manatee", tags: ["plush"] },
+    { key: "pink-cow", title: "pink cow", tags: ["plush"] },
+    { key: "union-jack-wallet", title: "union jack wallet", tags: ["wallet"] }
+  ];
+  async function bringStarters() {
+    const had = new Set(store.get("thingsStarted", []));
+    const todo = STARTER.filter((x) => !had.has(x.key));
+    if (!todo.length) return false;
+    for (const x of todo) {
+      try {
+        const get = (f) => fetch("things/" + x.key + "-" + f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+        const [px, cut, orig] = await Promise.all([get("pixel.png"), get("cut.png"), get("orig.jpg")]);
+        const pixel = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(px); });
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared" };
+        const im = await blobImage(px), cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
+        const c = cv.getContext("2d"); c.drawImage(im, 0, 0);
+        const d = c.getImageData(0, 0, PIXELS, PIXELS).data; let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+        if (n) t.color = toHex(r / n, g / n, b / n);
+        await thingPut(t.id, "c", cut); await thingPut(t.id, "o", orig);
+        things.push(t); had.add(x.key);
+      } catch (e) { /* try again next time */ }
+    }
+    store.set("thingsStarted", [...had]); saveThings();
+    return true;
+  }
+
   function showThings() {
     const v = $("rm-view");
+    if (!showThings.started) { showThings.started = true; bringStarters().then((got) => { if (got && root.dataset.page === "collection") showThings(); }); }
     const tags = [...new Set(things.flatMap((t) => t.tags))].sort();
     v.innerHTML = `
       <div class="g-row g-ttop">
@@ -3808,7 +3858,7 @@
       <input id="rm-ttitle" value="${esc(t.title)}" placeholder="what is it" aria-label="title">
       <div class="g-row"><label class="rm-why">date <input type="date" id="rm-tdate" value="${esc(t.date || "")}"></label></div>
       <div class="g-row"><label class="rm-why">tags <input id="rm-ttags" value="${esc(t.tags.join(", "))}" placeholder="rocks, beach, gift"></label></div>
-      <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><span class="rm-why" id="rm-ttolst"></span></div>
+      <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><button type="button" id="rm-trot" title="turn it a quarter turn">rotate ↻</button><span class="rm-why" id="rm-ttolst"></span></div>
       <div class="g-row"><button type="button" id="rm-tdlpx">download pixel</button><button type="button" id="rm-tdlph">download photo</button><button type="button" class="rm-why" id="rm-tdel">delete</button></div>`;
     const ph = $("rm-tph");
     cutUrl(t).then((u) => { if (u) ph.src = u; });
@@ -3816,12 +3866,22 @@
     $("rm-ttitle").addEventListener("change", (e) => { t.title = e.target.value.trim(); saveThings(); });
     $("rm-tdate").addEventListener("change", (e) => { t.date = e.target.value; saveThings(); });
     $("rm-ttags").addEventListener("change", (e) => { t.tags = [...new Set(e.target.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))]; saveThings(); });
-    // the cut-out took too much or too little: do it again from the original photo
-    pop.querySelectorAll("[data-tol]").forEach((b) => b.addEventListener("click", async () => {
+    // the cut-out took too much or too little: do it again from the original photo.
+    // rotate: turn the original a quarter turn, then cut it out again
+    const redo = async (tolStep, turn) => {
       const st = $("rm-ttolst"); st.textContent = "redoing…";
-      const orig = await thingBlob(t.id, "o");
+      let orig = await thingBlob(t.id, "o");
       if (!orig) { st.textContent = "the original isn't in this browser"; return; }
-      t.tol = Math.max(4, Math.min(140, (t.tol || 40) + +b.dataset.tol));
+      if (turn) {
+        const im = await blobImage(orig), cv = document.createElement("canvas");
+        cv.width = im.naturalHeight; cv.height = im.naturalWidth;
+        const c = cv.getContext("2d"); c.translate(cv.width, 0); c.rotate(Math.PI / 2); c.drawImage(im, 0, 0);
+        orig = await canvasBlob(cv, "image/jpeg", 0.9);
+        await thingPut(t.id, "o", orig);
+      }
+      t.tol = Math.max(4, Math.min(140, (t.tol || 40) + tolStep));
+      if (t.cutBy === "prepared" && !turn && !tolStep) return;
+      delete t.cutBy;
       const cut = cutOut(await blobImage(orig), t.tol), px = pixelOf(cut);
       t.pixel = px.url; t.color = px.avg;
       await thingPut(t.id, "c", await canvasBlob(cut));
@@ -3831,8 +3891,10 @@
       cutUrl(t).then((u) => { if (u) ph.src = u; });
       const tile = document.querySelector(`.g-thing[data-id="${t.id}"] img`);
       if (tile) tile.src = thingsView.show === "photo" ? await cutUrl(t) : t.pixel;
-      st.textContent = `cutting ${t.tol}`;
-    }));
+      st.textContent = turn ? "" : `cutting ${t.tol}`;
+    };
+    pop.querySelectorAll("[data-tol]").forEach((b) => b.addEventListener("click", () => redo(+b.dataset.tol, false)));
+    $("rm-trot").addEventListener("click", () => redo(0, true));
     const dl = (url, name) => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); };
     const fname = (t.title || "thing").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") || "thing";
     // the pixel version, made big (each pixel 10 x 10) so it stays sharp
