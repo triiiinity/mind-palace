@@ -265,21 +265,19 @@
      FRAME + ROUTES
      ============================================================ */
 
-  /* the four steps. The menu itself is in the left column (base.js); these feed the home page. */
-  const STEPS = [
-    { n: 1, label: "remembering", line: "everything you carry around", pages: [["bin", "inspiration list"], ["images", "images"], ["library", "library"]] },
-    { n: 2, label: "collecting", line: "gathering what you remember", pages: [["picker", "color picker"], ["split", "splitscreen"]] },
-    { n: 3, label: "creating", line: "now you should have an idea", pages: [["bank", "color bank"], ["ideas", "idea board"], ["order", "order of operations"]] },
-    { n: 4, label: "posting", line: "your studio, as it goes", pages: [["share", "profile"]] }
-  ];
-  const PAGES = STEPS.flatMap((st) => st.pages.map(([k]) => k)).concat("home", "visit", "blog");
-  // pages that were folded into others, so old links still land somewhere
-  const MOVED = { pure: "images", nature: "images", artists: "images", collection: "images", obliterate: "split", progress: "order", notes: "share" };
+  /* the pages. The menu itself is in the left column (base.js).
+     Put away for now (the code is still below, and everything people saved stays saved):
+     blog, profile, the visitor's view, splitscreen, idea board. */
+  const PAGE_LIST = [["home", "home"], ["bin", "your list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"]];
+  const PAGES = PAGE_LIST.map(([k]) => k);
+  // pages that were folded into others or put away, so old links still land somewhere
+  const MOVED = { pure: "images", nature: "images", artists: "images", collection: "images", obliterate: "picker", progress: "order", notes: "home",
+    split: "picker", ideas: "order", blog: "home", visit: "home", share: "home" };
   // the way through, start to finish (the little "next" line at the bottom of each page)
-  const TRAIL = ["bin", "images", "picker", "split", "bank", "ideas", "order", "blog"];
-  const TRAIL_WHY = { bin: "write down what inspires you", images: "see real art and real pictures of it", picker: "pick the colors out", split: "put art and the world side by side",
-    bank: "your colors, all together", ideas: "plant an idea", order: "list the steps; each one waters it", blog: "show people what you're working on" };
-  const LABEL = Object.assign(Object.fromEntries(STEPS.flatMap((st) => st.pages)), { blog: "blog", home: "home" });
+  const TRAIL = ["bin", "images", "picker", "bank", "order"];
+  const TRAIL_WHY = { bin: "write down what inspires you", images: "see real art and real pictures of it", picker: "pick the colors out",
+    bank: "your colors, all together", order: "list the steps" };
+  const LABEL = Object.fromEntries(PAGE_LIST);
 
   root.innerHTML = `
     <section id="rm-view"></section>
@@ -293,7 +291,7 @@
     const prev = TRAIL[k - 1], next = TRAIL[k + 1];
     t.innerHTML = `<span class="rm-trailsteps">${TRAIL.map((p, i) => `<a href="#${p}" class="${i < k ? "past" : i === k ? "here" : ""}" title="${esc(LABEL[p])}"></a>`).join("")}</span>`
       + (prev ? `<a href="#${prev}" class="rm-why">← ${esc(LABEL[prev])}</a>` : "")
-      + (next ? `<a href="#${next}" class="rm-trailnext">next: ${esc(LABEL[next])} <span class="rm-why">${esc(TRAIL_WHY[next])}</span> →</a>` : `<span class="rm-why">that's the whole way through. start again with a new word →</span> <a href="#bin">inspiration list</a>`);
+      + (next ? `<a href="#${next}" class="rm-trailnext">next: ${esc(LABEL[next])} <span class="rm-why">${esc(TRAIL_WHY[next])}</span> →</a>` : `<span class="rm-why">that's the whole way through. start again with a new word →</span> <a href="#bin">your list</a>`);
   }
 
   /* your 2026 work: a strip of small pictures across the top of every room page.
@@ -326,8 +324,7 @@
     root.dataset.page = page;
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
-    else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, share: showShare,
-            split: showSplit, bin: showBin, ideas: showIdeas, visit: showVisit, blog: showBlog })[page]();
+    else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -1984,7 +1981,7 @@
   function showHome() {
     if (!store.get("setup")) return showQuiz();
     const v = $("rm-view");
-    v.innerHTML = `<h2 class="rm-roomname">${esc(share.roomName || "my room")}</h2><div class="rm-cloud" id="rm-cloud" aria-hidden="true"></div>`;
+    v.innerHTML = `<div class="rm-cloud" id="rm-cloud" aria-hidden="true"></div>`;
     startCloud($("rm-cloud"));
   }
 
@@ -2192,7 +2189,7 @@
     v.innerHTML = `
       <div class="rm-center">
         <div id="rm-imgbar"></div>
-        <p class="rm-why">an artist from any time, a place, a thing. it joins your <a href="#bin">inspiration list</a>, and the feed fills with real art and real photographs of it: museum collections (made ${CUT} or earlier) and credited photographs, never AI.</p>
+        <p class="rm-why">an artist from any time, a place, a thing. it joins <a href="#bin">your list</a>, and the feed fills with real art and real photographs of it: museum collections (made ${CUT} or earlier) and credited photographs, never AI.</p>
       </div>
       <div class="rm-imgwords" id="rm-imgwords">${words.map((w) => `<button type="button" data-w="${esc(w.id)}" class="${imgOff.has(w.id) ? "" : "on"}${w.type === "artists" ? " artist" : ""}">${esc(w.label)}</button>`).join("") || `<span class="rm-why">your inspiration list is empty: type a word above.</span>`}</div>
       <div class="rm-filters">
@@ -2344,7 +2341,7 @@
   function showLibrary() {
     const v = $("rm-view");
     v.innerHTML = `
-      <p class="rm-wide">your library. add a PDF and it stays with your room${share.code ? " (in this browser, and online under your save code)" : " (in this browser; make a save code on your profile and it follows you to other computers)"}. open one to read it two pages at a time.</p>
+      <p class="rm-wide">your library. add a PDF and it stays with your room${share.code ? " (in this browser, and online under your save code)" : " (in this browser)"}. open one to read it two pages at a time.</p>
       <label class="rm-libdrop" id="rm-libdrop">
         <input type="file" id="rm-libfile" accept="application/pdf,.pdf" multiple hidden>
         <b>+ add a PDF</b> <span class="rm-why">or drop one here</span>
@@ -2531,7 +2528,7 @@
         loadStage(stage, list[+b.dataset.i], sideOf(list[+b.dataset.i]));
       }));
       if (list.length) minis.querySelector("button").click();
-      else stage.innerHTML = `<p class="rm-empty">${all.length ? "nothing matches." : "nothing saved yet: press + on pictures in step 1."}</p>`;
+      else stage.innerHTML = `<p class="rm-empty">${all.length ? "nothing matches." : "nothing saved yet: press + on pictures in images."}</p>`;
     };
     $("rm-pfind").addEventListener("input", (e) => draw(e.target.value));
     draw("");
@@ -2550,7 +2547,7 @@
       <div class="rm-banktop"><span class="rm-why">${colors.length} colors</span><button type="button" id="rm-roll" class="rm-dice" title="roll: move every color somewhere new">⚄ roll</button><button type="button" id="rm-move">move the colors around →</button></div>
       ${sorted.length
         ? `<div class="rm-bank" id="rm-bank">${sorted.map((c) => `<button type="button" data-id="${c.id}" data-hex="${esc(c.hex)}" style="background:${esc(c.hex)}" aria-label="${esc(c.hex)}"></button>`).join("")}</div>`
-        : `<p class="rm-empty">the bank is empty. pick colors in the <a href="#picker">color picker</a> or <a href="#split">splitscreen</a>.</p>`}
+        : `<p class="rm-empty">the bank is empty. pick colors in the <a href="#picker">color picker</a>.</p>`}
       <div class="rm-hexchip" id="rm-hexchip" hidden></div>
       <div class="rm-pop" id="rm-pop" hidden></div>`;
     $("rm-move").addEventListener("click", openMachine);
@@ -2665,13 +2662,13 @@
   function showOrder() {
     const v = $("rm-view");
     v.innerHTML = `
-      <p class="rm-intro">lists: what has to happen, in order, before something is done. wishlists. anything. connect one to an idea on the <a href="#ideas">idea board</a>.</p>
+      <p class="rm-intro">lists: what has to happen, in order, before something is done. wishlists. anything.</p>
       <button type="button" class="rm-btn" id="rm-newlist">+ new list</button>
       <div class="rm-lists">${lists.map((l) => {
         const done = l.items.filter((x) => x.done).length;
         return `<div class="rm-list" data-id="${l.id}">
           <input class="rm-ltitle" value="${esc(l.name)}" placeholder="name this list">
-          <span class="rm-why">${l.items.length ? `${done} of ${l.items.length} done` : "empty"}${ideas.filter((i) => i.list === l.id).map((i) => ` · waters <a href="#ideas">${esc(i.title || "an idea")}</a>`).join("")}</span>
+          <span class="rm-why">${l.items.length ? `${done} of ${l.items.length} done` : "empty"}</span>
           <ol>${l.items.map((it, k) => `<li class="${it.done ? "done" : ""}"><input type="checkbox" data-k="${k}"${it.done ? " checked" : ""}><input class="rm-ltext" data-k="${k}" value="${esc(it.t)}"><span class="rm-lbtns"><button type="button" data-up="${k}" title="move up">↑</button><button type="button" data-dn="${k}" title="move down">↓</button><button type="button" class="rm-del" data-x="${k}">×</button></span></li>`).join("")}</ol>
           <input class="rm-lnew" placeholder="+ add, press enter">
           <button type="button" class="rm-del rm-ldel">delete list</button>
@@ -3018,8 +3015,10 @@
 
   // the garden: in the left column under the menu, every flower exactly 2 x 2 grid squares,
   // lined up on the page's grid. Click a flower to go to its idea.
+  const GARDEN_ON = false;   // the garden grows from the idea board, which is put away for now
   function drawGarden() {
     let g = $("rm-garden");
+    if (!GARDEN_ON) { if (g) g.remove(); return; }
     const live = ideas.filter((i) => !i.harvested || i.harvested >= new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10));
     if (!live.length) { if (g) g.remove(); return; }
     if (!g) { g = document.createElement("div"); g.id = "rm-garden"; g.className = "rm-garden"; g.setAttribute("aria-label", "your garden"); document.body.appendChild(g); }

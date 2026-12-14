@@ -15,16 +15,33 @@ const SITE_NAME = "+ studio blog project";
    line in index.html). */
 const PORTFOLIO = "https://trinitylester.trinityl-lester.workers.dev";
 
-/* the menu on the left: the four steps, in order. Each link is a page of
-   the room (the part after # in the address). Add or rename pages here. */
+/* the menu on the left: one grid square per page, each with its own little
+   drawing. [page (the part after # in the address), name (shows on hover), icon].
+   Add, remove or reorder pages here. The icons are in MENU_ICONS below. */
 const MENU = [
-  { link: ["home", "home"] },
-  { link: ["blog", "blog"] },
-  { step: "1 remembering", pages: [["bin", "inspiration list"], ["images", "images"], ["library", "library"]] },
-  { step: "2 collecting", pages: [["picker", "color picker"], ["split", "splitscreen"]] },
-  { step: "3 creating", pages: [["bank", "color bank"], ["ideas", "idea board"], ["order", "order of operations"]] },
-  { step: "4 posting", pages: [["share", "profile"]] }
+  ["home", "home", "home"],
+  ["bin", "your list", "list"],
+  ["images", "images", "image"],
+  ["library", "library", "book"],
+  ["picker", "color picker", "drop"],
+  ["bank", "color bank", "swatches"],
+  ["order", "order of operations", "steps"]
 ];
+/* MENU_TOP = how many grid squares down from the top the first square sits;
+   MENU_EVERY = a square every this many rows (2 = one empty square between). */
+const MENU_TOP = 3;
+const MENU_EVERY = 2;
+
+/* the little drawings: 15 x 15, one thin line */
+const MENU_ICONS = {
+  home: `<path d="M2.5 7.5 7.5 3l5 4.5M4 6.5V12h7V6.5"/>`,
+  list: `<path d="M3 4.5h9M3 7.5h9M3 10.5h6"/>`,
+  image: `<rect x="2.5" y="3.5" width="10" height="8"/><path d="m2.5 10 3-3 2.5 2.5 1.5-1.5 3 3"/>`,
+  book: `<path d="M7.5 4.5c-1.5-1-3.5-1-5-.5v7.5c1.5-.5 3.5-.5 5 .5 1.5-1 3.5-1 5-.5V4c-1.5-.5-3.5-.5-5 .5zM7.5 4.5V12"/>`,
+  drop: `<path d="M7.5 2.5S4 6.5 4 9a3.5 3.5 0 0 0 7 0c0-2.5-3.5-6.5-3.5-6.5z"/>`,
+  swatches: `<rect x="3" y="3" width="4" height="4" fill="currentColor"/><rect x="8" y="3" width="4" height="4"/><rect x="3" y="8" width="4" height="4"/><rect x="8" y="8" width="4" height="4" fill="currentColor"/>`,
+  steps: `<path d="M3 11.5h3v-3h3v-3h3v-3"/>`
+};
 
 /* THE CURSOR: gray plus signs falling from the mouse. false = off. */
 const PLUS_CURSOR = true;
@@ -66,29 +83,28 @@ function currentPage() {
 function renderHeader() {
   const header = document.getElementById("site-header");
   if (!header) return;
-  // each step shows just its name; hover (or tap) it and its pages drop down
-  const items = MENU.map((m) => m.link ? `<a class="menu-link" href="#${m.link[0]}" data-page="${m.link[0]}">${m.link[1]}</a>` : `<div class="menu-step"><button type="button" class="menu-label">${m.step}</button><div class="menu-pages">${m.pages.map(([k, label]) =>
-    `<a href="#${k}" data-page="${k}">${label}</a>`).join("")}</div></div>`).join("");
+  // one grid square per page; the name shows next to it on hover
+  const items = MENU.map(([k, label, icon]) => `<a class="menu-sq" href="#${k}" data-page="${k}" aria-label="${label}" data-name="${label}">`
+    + `<svg viewBox="0 0 15 15" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">${MENU_ICONS[icon] || ""}</svg></a>`).join("");
   header.innerHTML = `<div class="name-bar"><a href="#home">${SITE_NAME}</a></div><nav class="menu">${items}</nav>`;
-  header.querySelectorAll(".menu-label").forEach((b) => b.addEventListener("click", () => {
-    const step = b.parentElement, was = step.classList.contains("open");
-    header.querySelectorAll(".menu-step").forEach((x) => x.classList.remove("open"));
-    step.classList.toggle("open", !was);
-  }));
+  const nav = header.querySelector("nav.menu");
+  nav.style.setProperty("--g", GRID_SIZE + "px");
+  nav.style.setProperty("--menu-top", MENU_TOP);
+  nav.style.setProperty("--menu-every", MENU_EVERY);
   markMenu();
   window.addEventListener("hashchange", markMenu);
+}
+
+/* where the next free square in the menu column is (star.js puts the star there) */
+function menuSlot(n) {
+  return { left: GRID_SIZE, top: (MENU_TOP + n * MENU_EVERY) * GRID_SIZE };
 }
 
 // underline the page you're on
 function markMenu() {
   const h = decodeURIComponent(location.hash.slice(1));
-  const page = h.startsWith("artist/") ? "images" : h.startsWith("read/") ? "library" : h === "visit" ? "blog" : h || "home";
+  const page = h.startsWith("artist/") ? "images" : h.startsWith("read/") ? "library" : h || "home";
   document.querySelectorAll("#site-header [data-page]").forEach((a) => a.classList.toggle("current", a.dataset.page === page));
-  // the step you're in stays a little open so you can see where you are
-  document.querySelectorAll("#site-header .menu-step").forEach((st) => {
-    st.classList.toggle("here", !!st.querySelector(".current"));
-    st.classList.remove("open");
-  });
 }
 
 /* ---------- THE GRID: shows through wherever you click on empty space ---------- */

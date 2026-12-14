@@ -1,6 +1,6 @@
 /* ============================================================
-   STAR.JS — the little star in the bottom-right square of the
-   home page. Click it for today's horoscope.
+   STAR.JS — the little star in its own square in the menu
+   column (under the page squares). Click it for today's horoscope.
 
    No AI and no horoscope website: it works out where the Sun,
    Moon and planets really are today (astronomy-engine, in
@@ -155,15 +155,17 @@
   pop.className = "rm-starpop"; pop.hidden = true;
   document.body.append(star, pop);
 
-  // sits in one grid square, two squares in from the bottom-right corner
+  // sits in its own grid square in the menu column, under the page squares
   function place() {
     const G = typeof GRID_SIZE === "number" ? GRID_SIZE : 28;
-    const page = decodeURIComponent(location.hash.slice(1)) || "home";
-    star.hidden = page !== "home";
-    if (star.hidden) { pop.hidden = true; return; }
-    star.style.left = (Math.floor(window.innerWidth / G) - 2) * G + 1 + "px";
-    star.style.top = (Math.floor(window.innerHeight / G) - 2) * G + 1 + "px";
+    const n = typeof MENU !== "undefined" ? MENU.length : 7;
+    const at = typeof menuSlot === "function" ? menuSlot(n) : { left: G, top: (3 + n * 2) * G };
+    star.style.left = at.left + 1 + "px";
+    star.style.top = at.top + 1 + "px";
     star.style.width = star.style.height = G - 1 + "px";
+    // the horoscope opens next to it, starting on the same grid line
+    pop.style.left = at.left + 2 * G + "px";
+    pop.style.top = Math.max(G, Math.min(at.top, window.innerHeight - G * 10)) + "px";
   }
   window.addEventListener("resize", place);
   window.addEventListener("hashchange", place);

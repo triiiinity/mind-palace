@@ -45,3 +45,13 @@
 - [ ] progress tracker is put away (its goals are still saved): bring it back inside order of operations later
 - [ ] notes page put away (notes still saved in backups)
 - [ ] rooms going public: a real address for each room's archive (name.mindpalace.whatever), posts only, lists + plants private
+
+## dec 14: just the grid
+- [x] home is only the grid + the floating cloud; the room's name at the top is gone
+- [x] menu: one grid square per page with an icon (no step numbers, no white cloud), everything lined up on the grid
+- [x] the star moved out of the bottom-right corner into the menu column
+- [x] put away: blog, profile, visitor's view, splitscreen, idea board + garden (data kept)
+- [x] "inspiration list" is now "your list"
+- [ ] improve each page so it's a tool that actually helps
+- [ ] order of operations needs work
+- [ ] backup / restore buttons lived on the profile: give them a new home if needed

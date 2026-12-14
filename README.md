@@ -1,13 +1,17 @@
 # + studio blog project
 
 A studio blog for artists: share what you're working on (pictures, words, now listening / watching / reading, colors, how an idea is growing), with a research room behind it in four steps of making something.
-The menu: home, blog, then the four steps.
-The menu runs down the left column:
+The menu runs down the left column, one grid square per page, each with its own little drawing (hover for the name):
+home · your list · images · library · color picker · color bank · order of operations, then the star (today's horoscope).
 
-1. **remembering** — inspiration list, images (one search bar: artists from any time, places, things; one feed of real art + real photographs, built from your inspiration list), library (your PDFs, read two pages at a time)
-2. **collecting** — color picker, splitscreen (art next to the world; pick colors, or pixelate / blur / burn / smear / pour / scratch a photograph or your own work, never someone else's art)
-3. **creating** — color bank (every color in its own grid square), idea board (white cards; pick each flower's color), order of operations
-4. **posting** — profile: your save code and a box to post to your room. "see your room as a visitor" previews the archive other people would see.
+- **home** — just the grid and everything you've gathered floating in the middle
+- **your list** — your own list of words: artists, places, things
+- **images** — one search bar, one feed of real art + real photographs, built from your list
+- **library** — your PDFs, read two pages at a time
+- **color picker**, **color bank** (every color in its own grid square), **order of operations**
+
+Put away for now (the code is still in room.js and everything saved stays saved; old links go to the nearest page):
+blog, profile, the visitor's view, splitscreen, idea board (and the garden that grows from it).
 
 A little line at the bottom of each page walks the whole way through, start to finish.
 The garden lives in the left column under the menu: every idea is a flower exactly 2 x 2 grid squares.
