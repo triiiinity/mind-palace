@@ -495,3 +495,6 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-code { font: 700 20px/calc(var(--g) * 2) ui-monospace, "Courier New", monospace; height: calc(var(--g) * 2); letter-spacing: .04em; user-select: all; }
 .room .g-row .rm-file { cursor: pointer; }
 .room .g-row .rm-file:hover, #rm-sdl:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* home: your collection's pixel things float in the cloud too, tiny, like little icons */
+.rm-cl.thing img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }

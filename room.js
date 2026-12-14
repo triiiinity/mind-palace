@@ -2014,7 +2014,9 @@
       ...mine.slice(0, 8).map((m) => ({ t: "word", text: m.name, big: true })),
       ...ideas.filter((i) => i.title).slice(0, 6).map((i) => ({ t: "word", text: i.title, italic: true })),
       ...share.now.filter((n) => n.title).map((n) => ({ t: "word", text: n.title, small: n.label })),
-      ...share.posts.filter((p) => p.img).slice(0, 6).map((p) => ({ t: "pic", src: p.img }))
+      ...share.posts.filter((p) => p.img).slice(0, 6).map((p) => ({ t: "pic", src: p.img })),
+      // your collection: the pixel versions, tiny, like little icons
+      ...shuffle(things.filter((x) => x.pixel)).slice(0, 24).map((x) => ({ t: "thing", src: x.pixel }))
     ];
     if (items.filter((x) => x.t === "pic").length < 8) {      // not many pictures yet: real photographs of rocks hold the places
       const rocks = shuffle(await natureFor("rocks").catch(() => [])).slice(0, 10);
@@ -2023,7 +2025,8 @@
     if (!box.isConnected) return;
     const list = shuffle(items);
     const n = list.length;
-    box.innerHTML = list.map((x) => x.t === "pic" ? `<span class="rm-cl pic${x.rock ? " rock" : ""}"><img src="${esc(x.src)}" alt="" referrerpolicy="no-referrer"></span>`
+    box.innerHTML = list.map((x) => x.t === "thing" ? `<span class="rm-cl thing"><img src="${esc(x.src)}" alt=""></span>`
+      : x.t === "pic" ? `<span class="rm-cl pic${x.rock ? " rock" : ""}"><img src="${esc(x.src)}" alt="" referrerpolicy="no-referrer"></span>`
       : x.t === "color" ? `<span class="rm-cl color" style="background:${esc(x.hex)}"></span>`
       : `<span class="rm-cl word${x.big ? " big" : ""}${x.italic ? " it" : ""}">${esc(x.text)}${x.small ? `<i>${esc(x.small)}</i>` : ""}</span>`).join("");
     const els = [...box.children];
