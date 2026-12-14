@@ -5,7 +5,8 @@ The menu runs down the left column, one grid square per page, stacked, each with
 Under it: one empty square, then the star (today's horoscope).
 
 - **home** — just the grid and everything you've gathered floating in the middle
-- **your list** — your own list: artists, places, things
+- **collection** — your things: upload a photo of something on a white background; it's cut out and made into a 48 x 48 pixel picture, each in a 3 x 3 square. pixel / photo, roll, drag into your own order, titles, dates, tags
+- **list** — your own list: artists, places, things
 - **images** — one search bar, one feed of real art + real photographs, built from your list
 - **library** — your PDFs; pinch, ctrl + scroll or − fit + to zoom, drag to look around
 - **color picker** — the color squares at the top show only your saved pictures with that color in them

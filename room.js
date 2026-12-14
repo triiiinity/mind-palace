@@ -268,11 +268,11 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["bin", "your list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["collection", "collection"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
-  const MOVED = { pure: "images", nature: "images", artists: "images", collection: "images", obliterate: "picker", progress: "order", notes: "home",
+  const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "picker", progress: "order", notes: "home",
     split: "picker", ideas: "order", blog: "home", visit: "home", share: "home" };
   // the way through, start to finish (the little "next" line at the bottom of each page)
   const TRAIL = ["bin", "images", "picker", "bank", "order"];
@@ -294,7 +294,7 @@
     const prev = TRAIL[k - 1], next = TRAIL[k + 1];
     t.innerHTML = `<span class="rm-trailsteps">${TRAIL.map((p, i) => `<a href="#${p}" class="${i < k ? "past" : i === k ? "here" : ""}" title="${esc(LABEL[p])}"></a>`).join("")}</span>`
       + (prev ? `<a href="#${prev}" class="rm-why">← ${esc(LABEL[prev])}</a>` : "")
-      + (next ? `<a href="#${next}" class="rm-trailnext">next: ${esc(LABEL[next])} <span class="rm-why">${esc(TRAIL_WHY[next])}</span> →</a>` : `<span class="rm-why">that's the whole way through. start again with a new word →</span> <a href="#bin">your list</a>`);
+      + (next ? `<a href="#${next}" class="rm-trailnext">next: ${esc(LABEL[next])} <span class="rm-why">${esc(TRAIL_WHY[next])}</span> →</a>` : `<span class="rm-why">that's the whole way through. start again with a new word →</span> <a href="#bin">list</a>`);
   }
 
   /* your 2026 work: a strip of small pictures across the top of every room page.
@@ -328,7 +328,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -1766,7 +1766,7 @@
 
   function exportData() {
     return { room: 4, exported: new Date().toISOString(), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces };
+      fit, grids: pieces, things };
   }
 
   function exportAll() {
@@ -1795,6 +1795,7 @@
     lists = fresh && d.lists ? d.lists : merge(lists, d.lists, "id");
     goals = merge(goals, d.goals, "id");
     if (d.grids) { pieces = merge(pieces, d.grids, "id"); store.set("grids", pieces); }
+    if (d.things) { things = merge(things, d.things, "id"); store.set("things", things); }
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
     if (d.share) {
@@ -3569,6 +3570,279 @@
     }));
     const goal = (id, k) => $(id).addEventListener("change", (e) => { fit[k] = Math.max(0, parseInt(e.target.value, 10) || 0) || ""; saveFit(); drawFood(); });
     goal("rm-fkgoal", "kcalGoal"); goal("rm-fpgoal", "proteinGoal");
+  }
+
+
+  /* ============================================================
+     COLLECTION: your things. Photograph something on a white
+     background, upload it, and it's cut out of the background and
+     made into a 48 x 48 pixel picture. Each thing sits in a 3 x 3
+     square on the grid. Switch between the pixels and the photo,
+     roll them, put them in your own order (drag), add titles + tags.
+     The cut-out photos (and the originals, to redo a cut-out) are
+     kept in this browser, and online under your save code.
+     ============================================================ */
+  let things = store.get("things", []);     // {id, title, date, tags:[], pixel (48px png), hue, tol, cloud}
+  let thingsView = store.get("thingsView", { show: "pixel", sort: "mine", tag: "" });
+  const PIXELS = 48;                         // how many pixels across the pixel version is
+  const saveThings = () => { store.set("things", things); store.set("thingsView", thingsView); cloudSoon(); };
+  const thingFile = (id, k) => id + k;     // k: "c" = the cut-out, "o" = the original photo
+  async function thingBlob(id, k) {
+    let blob = await shelfGet(thingFile(id, k)).catch(() => null);
+    if (!blob && share.code) {
+      try { const r = await fetch(fileUrl(thingFile(id, k)), { cache: "no-store" }); if (r.ok) { blob = await r.blob(); shelfPut(thingFile(id, k), blob).catch(() => {}); } } catch (e) {}
+    }
+    return blob;
+  }
+  async function thingPut(id, k, blob) {
+    await shelfPut(thingFile(id, k), blob);
+    if (share.code) fetch(fileUrl(thingFile(id, k)), { method: "PUT", headers: { "content-type": blob.type }, body: blob }).catch(() => {});
+  }
+  const blobImage = (blob) => new Promise((ok, no) => { const url = URL.createObjectURL(blob), im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = url; });
+  const canvasBlob = (cv, type = "image/png", q) => new Promise((ok) => cv.toBlob(ok, type, q));
+
+  /* THE CUT-OUT: the background is whatever color is around the edges (white).
+     Everything touching the edges that's close to it goes clear, softly at the
+     border. Light shadows count as background too. tol = how much counts as
+     background (higher cuts more). Then it's cropped to the thing, square. */
+  function cutOut(img, tol = 40) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;      // a picture or a canvas
+    const MAX = 900, k = Math.min(1, MAX / Math.max(iw, ih));
+    const W = Math.round(iw * k), H = Math.round(ih * k);
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, W, H);
+    const im = ctx.getImageData(0, 0, W, H), d = im.data;
+    // the background: the middle color of everything along the edges
+    const edge = [];
+    for (let x = 0; x < W; x += 2) { edge.push(x * 4, ((H - 1) * W + x) * 4); }
+    for (let y = 0; y < H; y += 2) { edge.push(y * W * 4, (y * W + W - 1) * 4); }
+    const mid = (c) => { const v = edge.map((i) => d[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
+    const bg = [mid(0), mid(1), mid(2)], bgL = (bg[0] + bg[1] + bg[2]) / 3;
+    // how far each pixel is from the background: color counts fully, plain darkening (shadow) counts less
+    const far = new Float32Array(W * H);
+    for (let i = 0, p = 0; p < W * H; p++, i += 4) {
+      const L = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      const cr = Math.max(Math.abs((d[i] - L) - (bg[0] - bgL)), Math.abs((d[i + 1] - L) - (bg[1] - bgL)), Math.abs((d[i + 2] - L) - (bg[2] - bgL)));
+      far[p] = Math.max(cr * 1.6, Math.abs(L - bgL) * 0.55);
+    }
+    const band = 16, seen = new Uint8Array(W * H), q = [];
+    const push = (p) => { if (!seen[p] && far[p] < tol + band) { seen[p] = 1; q.push(p); } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (q.length) {
+      const p = q.pop(), x = p % W, y = (p / W) | 0;
+      d[p * 4 + 3] = far[p] <= tol ? 0 : Math.round(255 * (far[p] - tol) / band);
+      if (far[p] > tol) continue;          // the soft edge: don't go further in
+      if (x > 0) push(p - 1); if (x < W - 1) push(p + 1); if (y > 0) push(p - W); if (y < H - 1) push(p + W);
+    }
+    ctx.putImageData(im, 0, 0);
+    // crop to the thing
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
+    const side = Math.max(x1 - x0, y1 - y0) + 1, pad = Math.round(side * 0.04), S = side + pad * 2;
+    const out = document.createElement("canvas"); out.width = out.height = Math.min(S, 700);
+    const o = out.getContext("2d"), sc = out.width / S;
+    o.imageSmoothingQuality = "high";
+    o.drawImage(cv, x0, y0, x1 - x0 + 1, y1 - y0 + 1, (pad + (side - (x1 - x0 + 1)) / 2) * sc, (pad + (side - (y1 - y0 + 1)) / 2) * sc, (x1 - x0 + 1) * sc, (y1 - y0 + 1) * sc);
+    return out;
+  }
+  // THE PIXELS: the cut-out made small (48 x 48), with hard edges (each pixel is there or it isn't)
+  function pixelOf(cut) {
+    let src = cut;
+    while (src.width / 2 > PIXELS) {        // halve a few times first, so the colors average nicely
+      const h = document.createElement("canvas"); h.width = h.height = Math.round(src.width / 2);
+      const c = h.getContext("2d"); c.imageSmoothingQuality = "high"; c.drawImage(src, 0, 0, h.width, h.height); src = h;
+    }
+    const cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, 0, 0, PIXELS, PIXELS);
+    const im = ctx.getImageData(0, 0, PIXELS, PIXELS), d = im.data;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 110) { d[i + 3] = 0; continue; }
+      const a = d[i + 3] / 255;   // edge pixels: their color without the see-through
+      d[i] = Math.min(255, d[i] / a); d[i + 1] = Math.min(255, d[i + 1] / a); d[i + 2] = Math.min(255, d[i + 2] / a); d[i + 3] = 255;
+      r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+    }
+    ctx.putImageData(im, 0, 0);
+    const avg = n ? toHex(r / n, g / n, b / n) : "#808080";
+    return { url: cv.toDataURL("image/png"), avg };
+  }
+  async function makeThing(file, status) {
+    const img = await blobImage(file);
+    // keep the original (made smaller) so the cut-out can be redone
+    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const oc = document.createElement("canvas"); oc.width = Math.round(img.naturalWidth * k); oc.height = Math.round(img.naturalHeight * k);
+    oc.getContext("2d").drawImage(img, 0, 0, oc.width, oc.height);
+    const orig = await canvasBlob(oc, "image/jpeg", 0.9);
+    const cut = cutOut(oc);
+    const px = pixelOf(cut);
+    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40 };
+    await thingPut(t.id, "o", orig);
+    await thingPut(t.id, "c", await canvasBlob(cut));
+    return t;
+  }
+
+  const cutUrls = new Map();           // cut-out photos already opened this visit
+  async function cutUrl(t) {
+    if (cutUrls.has(t.id)) return cutUrls.get(t.id);
+    const b = await thingBlob(t.id, "c");
+    const u = b ? URL.createObjectURL(b) : "";
+    cutUrls.set(t.id, u);
+    return u;
+  }
+
+  function sortedThings() {
+    let list = things.slice();
+    if (thingsView.tag) list = list.filter((t) => t.tags.includes(thingsView.tag));
+    const s = thingsView.sort;
+    if (s === "new") list.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    else if (s === "old") list.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    else if (s === "az") list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    else if (s === "color") list = byHue(list.map((t) => ({ ...t, hex: t.color || "#808080" }))).map((x) => things.find((t) => t.id === x.id));
+    return list;
+  }
+
+  function showThings() {
+    const v = $("rm-view");
+    const tags = [...new Set(things.flatMap((t) => t.tags))].sort();
+    v.innerHTML = `
+      <div class="g-row g-ttop">
+        <label class="g-upload">upload<input type="file" id="rm-tfile" accept="image/*" multiple hidden></label>
+        <span class="g-tabs"><button type="button" data-show="pixel" class="${thingsView.show === "pixel" ? "on" : ""}">pixel</button><button type="button" data-show="photo" class="${thingsView.show === "photo" ? "on" : ""}">photo</button></span>
+        <button type="button" id="rm-troll" title="roll: everything somewhere new">⚄ roll</button>
+        <select id="rm-tsort" aria-label="order"><option value="mine">my order</option><option value="new">newest</option><option value="old">oldest</option><option value="az">a to z</option><option value="color">by color</option></select>
+        <span class="rm-why" id="rm-tst">${things.length || ""}</span>
+      </div>
+      ${tags.length ? `<div class="g-row g-tabs g-ttags"><button type="button" data-tag="" class="${thingsView.tag ? "" : "on"}">all</button>${tags.map((t) => `<button type="button" data-tag="${esc(t)}" class="${thingsView.tag === t ? "on" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="g-things${thingsView.show === "photo" ? " photo" : ""}" id="rm-things"></div>
+      <div class="g-tpop" id="rm-tpop" hidden></div>`;
+    $("rm-tsort").value = thingsView.sort;
+    const grid = $("rm-things"), list = sortedThings();
+    // the pixel picture's size: whole screen pixels per pixel, as big as fits in the 3 x 3 square
+    const dpr = window.devicePixelRatio || 1;
+    grid.style.setProperty("--pxs", Math.floor(GRID_SIZE * 3 * dpr / PIXELS) * PIXELS / dpr + "px");
+    grid.innerHTML = list.map((t) => `<button type="button" class="g-thing" data-id="${t.id}" title="${esc(t.title)}"><img src="${thingsView.show === "photo" ? "" : t.pixel}" alt="${esc(t.title)}" draggable="false"></button>`).join("")
+      || `<p class="rm-empty">${things.length ? "nothing with that tag." : "upload a photo of something on a white background."}</p>`;
+    if (thingsView.show === "photo") grid.querySelectorAll(".g-thing").forEach(async (b) => { const u = await cutUrl(things.find((t) => t.id === b.dataset.id)); const im = b.querySelector("img"); if (u) im.src = u; else im.src = things.find((t) => t.id === b.dataset.id).pixel; });
+
+    $("rm-tfile").addEventListener("change", async (e) => {
+      const files = [...e.target.files]; if (!files.length) return;
+      const st = $("rm-tst");
+      for (let i = 0; i < files.length; i++) {
+        st.textContent = `making ${i + 1} of ${files.length}…`;
+        try { const t = await makeThing(files[i]); things.push(t); saveThings(); }
+        catch (err) { console.warn("collection upload", err); st.textContent = `couldn't open ${files[i].name}`; await new Promise((r) => setTimeout(r, 1200)); }
+      }
+      showThings();
+    });
+    v.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => { thingsView.show = b.dataset.show; saveThings(); showThings(); }));
+    v.querySelectorAll("[data-tag]").forEach((b) => b.addEventListener("click", () => { thingsView.tag = b.dataset.tag; saveThings(); showThings(); }));
+    $("rm-tsort").addEventListener("change", (e) => { thingsView.sort = e.target.value; saveThings(); showThings(); });
+    // roll: everything slides somewhere new, and that becomes your order
+    $("rm-troll").addEventListener("click", () => {
+      const kids = [...grid.children].filter((k) => k.dataset.id);
+      const before = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
+      shuffle(kids).forEach((k) => grid.appendChild(k));
+      kids.forEach((k) => { const a = before.get(k), b = k.getBoundingClientRect(); if (a.left !== b.left || a.top !== b.top) k.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }], { duration: 450 + Math.random() * 300, easing: "cubic-bezier(.2,.7,.2,1)" }); });
+      keepOrder();
+    });
+    // your order: whatever is on the page now (others, hidden by a tag, keep their places at the end)
+    const keepOrder = () => {
+      const ids = [...grid.children].map((k) => k.dataset.id).filter(Boolean);
+      things = ids.map((id) => things.find((t) => t.id === id)).concat(things.filter((t) => !ids.includes(t.id)));
+      thingsView.sort = "mine"; $("rm-tsort").value = "mine"; saveThings();
+    };
+    // drag one onto another's square to move it there; a tap opens it
+    let drag = null;
+    grid.addEventListener("pointerdown", (e) => {
+      const b = e.target.closest(".g-thing"); if (!b) return;
+      drag = { b, x: e.clientX, y: e.clientY, moved: false };
+      b.setPointerCapture(e.pointerId);
+    });
+    grid.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      drag.moved = true; drag.b.classList.add("lifted");
+      drag.b.style.transform = `translate(${dx}px, ${dy}px)`;
+      drag.b.style.pointerEvents = "none";
+      const under = document.elementFromPoint(e.clientX, e.clientY);
+      const over = under && under.closest(".g-thing");
+      grid.querySelectorAll(".g-thing.over").forEach((x) => x.classList.remove("over"));
+      if (over && over !== drag.b) over.classList.add("over");
+    });
+    const drop = (e) => {
+      if (!drag) return;
+      const { b, moved } = drag; drag = null;
+      b.style.pointerEvents = ""; b.style.transform = ""; b.classList.remove("lifted");
+      const over = grid.querySelector(".g-thing.over");
+      grid.querySelectorAll(".g-thing.over").forEach((x) => x.classList.remove("over"));
+      if (!moved) return openThing(b.dataset.id);
+      if (over) {
+        const kids = [...grid.children];
+        if (kids.indexOf(b) < kids.indexOf(over)) over.after(b); else over.before(b);
+        keepOrder();
+      }
+    };
+    grid.addEventListener("pointerup", drop); grid.addEventListener("pointercancel", drop);
+  }
+
+  // one thing, big: both versions, its title, date, tags; redo the cut-out; download
+  async function openThing(id) {
+    const t = things.find((x) => x.id === id), pop = $("rm-tpop");
+    if (!t || !pop) return;
+    pop.hidden = false;
+    pop.innerHTML = `<button type="button" class="rm-x" aria-label="close">×</button>
+      <div class="g-tbig"><img class="px" src="${t.pixel}" alt=""><img class="ph" id="rm-tph" alt=""></div>
+      <input id="rm-ttitle" value="${esc(t.title)}" placeholder="what is it" aria-label="title">
+      <div class="g-row"><label class="rm-why">date <input type="date" id="rm-tdate" value="${esc(t.date || "")}"></label></div>
+      <div class="g-row"><label class="rm-why">tags <input id="rm-ttags" value="${esc(t.tags.join(", "))}" placeholder="rocks, beach, gift"></label></div>
+      <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><span class="rm-why" id="rm-ttolst"></span></div>
+      <div class="g-row"><button type="button" id="rm-tdlpx">download pixel</button><button type="button" id="rm-tdlph">download photo</button><button type="button" class="rm-why" id="rm-tdel">delete</button></div>`;
+    const ph = $("rm-tph");
+    cutUrl(t).then((u) => { if (u) ph.src = u; });
+    pop.querySelector(".rm-x").addEventListener("click", () => { pop.hidden = true; });
+    $("rm-ttitle").addEventListener("change", (e) => { t.title = e.target.value.trim(); saveThings(); });
+    $("rm-tdate").addEventListener("change", (e) => { t.date = e.target.value; saveThings(); });
+    $("rm-ttags").addEventListener("change", (e) => { t.tags = [...new Set(e.target.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))]; saveThings(); });
+    // the cut-out took too much or too little: do it again from the original photo
+    pop.querySelectorAll("[data-tol]").forEach((b) => b.addEventListener("click", async () => {
+      const st = $("rm-ttolst"); st.textContent = "redoing…";
+      const orig = await thingBlob(t.id, "o");
+      if (!orig) { st.textContent = "the original isn't in this browser"; return; }
+      t.tol = Math.max(4, Math.min(140, (t.tol || 40) + +b.dataset.tol));
+      const cut = cutOut(await blobImage(orig), t.tol), px = pixelOf(cut);
+      t.pixel = px.url; t.color = px.avg;
+      await thingPut(t.id, "c", await canvasBlob(cut));
+      cutUrls.delete(t.id);
+      saveThings();
+      pop.querySelector(".px").src = t.pixel;
+      cutUrl(t).then((u) => { if (u) ph.src = u; });
+      const tile = document.querySelector(`.g-thing[data-id="${t.id}"] img`);
+      if (tile) tile.src = thingsView.show === "photo" ? await cutUrl(t) : t.pixel;
+      st.textContent = `cutting ${t.tol}`;
+    }));
+    const dl = (url, name) => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); };
+    const fname = (t.title || "thing").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") || "thing";
+    // the pixel version, made big (each pixel 10 x 10) so it stays sharp
+    $("rm-tdlpx").addEventListener("click", async () => {
+      const im = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = t.pixel; });
+      const cv = document.createElement("canvas"); cv.width = cv.height = PIXELS * 10;
+      const c = cv.getContext("2d"); c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, cv.width, cv.height);
+      dl(cv.toDataURL("image/png"), fname + "-pixel.png");
+    });
+    $("rm-tdlph").addEventListener("click", async () => { const u = await cutUrl(t); if (u) dl(u, fname + ".png"); });
+    const del = $("rm-tdel");
+    del.addEventListener("click", () => {
+      if (!confirmTwice(del, "delete?")) return;
+      things = things.filter((x) => x !== t); saveThings();
+      ["c", "o"].forEach((k) => { shelfDel(thingFile(t.id, k)).catch(() => {}); if (share.code) fetch(fileUrl(thingFile(t.id, k)), { method: "DELETE" }).catch(() => {}); });
+      showThings();
+    });
   }
 
   /* ============================================================

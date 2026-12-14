@@ -20,7 +20,8 @@ const PORTFOLIO = "https://trinitylester.trinityl-lester.workers.dev";
    Add, remove or reorder pages here. The icons are in MENU_ICONS below. */
 const MENU = [
   ["home", "home", "home"],
-  ["bin", "your list", "list"],
+  ["collection", "collection", "rock"],
+  ["bin", "list", "list"],
   ["images", "images", "image"],
   ["library", "library", "book"],
   ["picker", "color picker", "drop"],
@@ -39,6 +40,7 @@ const MENU_EVERY = 1;
 const MENU_ICONS = {
   home: `<path d="M2.5 7.5 7.5 3l5 4.5M4 6.5V12h7V6.5"/>`,
   list: `<path d="M3 4.5h9M3 7.5h9M3 10.5h6"/>`,
+  rock: `<path d="M3 11.5 2.5 8l2-3.5L8 3.5l3.5 1.5 1 4-1.5 2.5-4 .5z"/><path d="M6 6.5h.01M9 8.5h.01"/>`,
   image: `<rect x="2.5" y="3.5" width="10" height="8"/><path d="m2.5 10 3-3 2.5 2.5 1.5-1.5 3 3"/>`,
   book: `<path d="M7.5 4.5c-1.5-1-3.5-1-5-.5v7.5c1.5-.5 3.5-.5 5 .5 1.5-1 3.5-1 5-.5V4c-1.5-.5-3.5-.5-5 .5zM7.5 4.5V12"/>`,
   drop: `<path d="M7.5 2.5S4 6.5 4 9a3.5 3.5 0 0 0 7 0c0-2.5-3.5-6.5-3.5-6.5z"/>`,

@@ -449,3 +449,32 @@ button.g-day.today.on { outline: 1px solid var(--ink); outline-offset: -1px; }
   .g-fweek > span > b { width: var(--g); padding-left: 0; text-align: center; }
   .g-fweek > span > span { width: calc(var(--g) * 3); }
 }
+
+/* ---------- collection: each thing in a 3 x 3 square ---------- */
+.g-ttop { gap: 0 var(--g); }
+html.grid-always .room label.g-upload, .g-upload { display: inline-block; height: var(--g); padding: 0 14px; background: var(--tone); color: var(--ink); cursor: pointer; }
+html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
+.g-ttags { flex-wrap: wrap; }
+.g-things { display: grid; grid-template-columns: repeat(auto-fill, calc(var(--g) * 3)); grid-auto-rows: calc(var(--g) * 3); gap: 0; margin-top: var(--g); touch-action: pan-y; }
+.g-thing { position: relative; display: flex; align-items: center; justify-content: center; padding: 0; cursor: grab; user-select: none; -webkit-user-select: none; }
+.g-thing img { width: var(--pxs, 72px); height: var(--pxs, 72px); image-rendering: pixelated; pointer-events: none; }
+.g-things.photo .g-thing img { width: calc(var(--g) * 3 - 8px); height: calc(var(--g) * 3 - 8px); object-fit: contain; image-rendering: auto; }
+.g-thing:hover { background: rgba(255, 255, 255, .7); }
+.g-thing.over { box-shadow: inset 0 0 0 2px var(--tone-dark); }
+.g-thing.lifted { z-index: 10; cursor: grabbing; }
+.g-tpop {
+  position: fixed; z-index: 80; top: var(--g); right: var(--g); width: calc(var(--g) * 12); max-width: calc(100vw - var(--g) * 2);
+  max-height: calc(100vh - var(--g) * 2); overflow-y: auto; background: #fff; box-shadow: 0 0 0 1px var(--ink); padding: 0 var(--g) var(--g);
+}
+.g-tpop .rm-x { position: absolute; top: 0; right: 0; width: var(--g); height: var(--g); }
+.g-tbig { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g); margin: var(--g) 0; }
+.g-tbig img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.g-tbig .px { image-rendering: pixelated; }
+.room .g-tpop #rm-ttitle { width: 100%; height: var(--g); border: 0; padding: 1px 0 0; font-weight: 700; box-shadow: inset 0 -1px 0 var(--gl); }
+.room .g-tpop .g-row input { width: calc(var(--g) * 7); margin-left: 6px; }
+.room .g-tpop .g-row input[type=date] { width: calc(var(--g) * 5); }
+.g-tpop .g-row { gap: 0 14px; }
+.g-tpop .g-row button:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .g-tpop { left: var(--g); right: auto; width: calc(100vw - var(--g) * 2); top: var(--g); }
+}
