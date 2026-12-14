@@ -273,7 +273,7 @@
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
   const PAGE_LIST = [["home", "home"], ["collection", "collection"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
-    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["save", "save code"]];
+    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
   const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "picker", progress: "order", notes: "home",
@@ -332,7 +332,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -1432,7 +1432,7 @@
     const img = new Image();
     let readable = true;
     const draw = () => {
-      const maxW = stage.clientWidth, maxH = Math.max(260, window.innerHeight * 0.48);
+      const maxW = stage.clientWidth, maxH = stage.classList.contains("rm-fixed") ? stage.clientHeight - 28 : Math.max(260, window.innerHeight * 0.48);
       const s = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight, 1.5);
       cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
       ctx.drawImage(img, 0, 0, cv.width, cv.height);
@@ -2632,7 +2632,7 @@
         <span class="rm-why" id="rm-pcount"></span>
       </div>
       <div class="rm-pickwrap">
-        <div class="rm-stage" id="rm-pstage"></div>
+        <div class="rm-stage rm-fixed" id="rm-pstage"></div>
         <div class="rm-pside">
           <div class="g-row g-tabs rm-psrc">${PICK_SRC.map(([k, l]) => `<button type="button" data-src="${k}" class="${pickSrc === k ? "on" : ""}">${l}</button>`).join("")}</div>
           <div class="rm-minis open" id="rm-pminis"></div>
@@ -4295,6 +4295,14 @@
       pullCloud().then((newer) => { if (newer) location.reload(); });
     }
   });
+
+  // TODAY'S STARS: your horoscope, worked out from the real sky (star.js)
+  function showStar() {
+    const v = $("rm-view");
+    v.innerHTML = `<div class="g-starpage" id="rm-starbox"></div>`;
+    if (typeof window.drawStarPage === "function") window.drawStarPage($("rm-starbox"));
+    else window.addEventListener("load", () => { if (root.dataset.page === "star") showStar(); }, { once: true });     // star.js loads just after this file
+  }
 
   function showSave() {
     const v = $("rm-view");

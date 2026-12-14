@@ -1,6 +1,5 @@
 /* ============================================================
-   STAR.JS — the little star in its own square in the menu
-   column, right under the page squares. Click it for today's horoscope.
+   STAR.JS — the star page (the * square at the bottom of the menu). Click it for today's horoscope.
 
    No AI and no horoscope website: it works out where the Sun,
    Moon and planets really are today (astronomy-engine, in
@@ -148,32 +147,11 @@
   const set = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  const star = document.createElement("button");
-  star.type = "button"; star.className = "rm-star"; star.setAttribute("aria-label", "today's horoscope"); star.title = "today's horoscope";
-  star.textContent = "*";
+  /* the horoscope is its own page now (#star, the last square in the menu):
+     room.js calls drawStarPage with the page's box */
   const pop = document.createElement("div");
-  pop.className = "rm-starpop"; pop.hidden = true;
-  document.body.append(star, pop);
-
-  // sits in its own grid square in the menu column, under the page squares
-  function place() {
-    const G = typeof GRID_SIZE === "number" ? GRID_SIZE : 28;
-    const n = typeof MENU !== "undefined" ? MENU.length : 10;     // right under the last page square
-    const at = typeof menuSlot === "function" ? menuSlot(n) : { left: G, top: (3 + n * 2) * G };
-    star.style.left = at.left + 1 + "px";
-    star.style.top = at.top + 1 + "px";
-    star.style.width = star.style.height = G - 1 + "px";
-    // the horoscope opens next to it, starting on the same grid line
-    const phone = window.innerWidth < 760;
-    pop.style.left = (phone ? G : at.left + 2 * G) + "px";
-    pop.style.top = (phone ? G : Math.max(G, Math.min(at.top, Math.floor((window.innerHeight - G * 12) / G) * G))) + "px";
-  }
-  window.addEventListener("resize", place);
-  window.addEventListener("hashchange", place);
-  place();
-
-  star.addEventListener("click", () => { if (pop.hidden) { pop.hidden = false; draw(); } else pop.hidden = true; });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") pop.hidden = true; });
+  pop.className = "rm-starpage";
+  window.drawStarPage = (box) => { box.innerHTML = ""; box.appendChild(pop); draw(); };
 
   function draw() {
     const b = get();
@@ -182,7 +160,6 @@
     try { r = reading(b); } catch (e) { return drawForm(b, "something in your birth details didn't work. check them?"); }
     const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }).toLowerCase();
     pop.innerHTML = `
-      <button type="button" class="rm-x" aria-label="close">×</button>
       <p class="rm-why">${esc(today)}</p>
       <h3>today: ${esc(r.word)}</h3>
       <p class="rm-why">${esc(r.you)}</p>
@@ -190,14 +167,12 @@
       <div class="rm-sblock"><b>${esc(r.phase.name)}</b><br>${esc(r.phase.text)}</div>
       ${r.lines.length ? r.lines.map((l) => `<div class="rm-sblock"><b>${esc(l.head)}</b>${l.exact ? ` <span class="rm-why">very close</span>` : ""}<br>${esc(l.text)}</div>`).join("") : `<div class="rm-sblock">no strong connections today: a quiet sky. a good day to just work.</div>`}
       <p class="rm-why rm-sfoot">worked out from where the planets really are today and where they were when you were born. <button type="button" class="rm-why" id="rm-sedit">change birth details</button></p>`;
-    pop.querySelector(".rm-x").addEventListener("click", () => { pop.hidden = true; });
     pop.querySelector("#rm-sedit").addEventListener("click", () => drawForm(b));
   }
   const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
 
   function drawForm(b, msg) {
     pop.innerHTML = `
-      <button type="button" class="rm-x" aria-label="close">×</button>
       <h3>your birth chart</h3>
       <p class="rm-why">once, and only in this browser. the time and place are for your rising sign and houses; leave them out and you still get a reading.</p>
       <form id="rm-sform" autocomplete="off">
@@ -207,7 +182,6 @@
         <ul class="rm-splaces" id="rm-splaces"></ul>
         <p class="rm-row"><button type="submit" class="rm-btn">read the sky</button> <span class="rm-status" id="rm-sst">${esc(msg || "")}</span></p>
       </form>`;
-    pop.querySelector(".rm-x").addEventListener("click", () => { pop.hidden = true; });
     const f = pop.querySelector("#rm-sform"), list = pop.querySelector("#rm-splaces"), st = pop.querySelector("#rm-sst");
     let place = b.place || null, timer;
     // find the city (its time zone too, for the right birth hour)

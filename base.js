@@ -21,16 +21,17 @@ const PORTFOLIO = "https://trinitylester.trinityl-lester.workers.dev";
 const MENU = [
   ["home", "home", "home"],
   ["collection", "collection", "rock"],
-  ["bin", "list", "list"],
-  ["images", "images", "image"],
-  ["library", "library", "book"],
+  ["fitness", "fitness", "walk"],
+  ["order", "order of operations", "steps"],
+  ["grids", "grids", "grids"],
   ["picker", "color picker", "drop"],
   ["bank", "color bank", "swatches"],
-  ["order", "order of operations", "steps"],
+  ["images", "images", "image"],
+  ["library", "library", "book"],
+  ["bin", "list", "list"],
   ["goals", "goals", "flag"],
-  ["fitness", "fitness", "walk"],
-  ["grids", "grids", "grids"],
-  ["save", "save code", "key"]
+  ["save", "save code", "key"],
+  ["star", "today's stars", "star"]
 ];
 /* MENU_TOP = how many grid squares down from the top the first square sits;
    MENU_EVERY = a square every this many rows (1 = stacked, 2 = one empty square between). */
@@ -94,8 +95,8 @@ function renderHeader() {
   const header = document.getElementById("site-header");
   if (!header) return;
   // one grid square per page; the name shows next to it on hover
-  const items = MENU.map(([k, label, icon]) => `<a class="menu-sq" href="#${k}" data-page="${k}" aria-label="${label}" data-name="${label}">`
-    + `<svg viewBox="0 0 15 15" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">${MENU_ICONS[icon] || ""}</svg></a>`).join("");
+  const items = MENU.map(([k, label, icon]) => `<a class="menu-sq${icon === "star" ? " menu-star" : ""}" href="#${k}" data-page="${k}" aria-label="${label}" data-name="${label}">`
+    + (icon === "star" ? `<span aria-hidden="true">*</span>` : `<svg viewBox="0 0 15 15" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">${MENU_ICONS[icon] || ""}</svg>`) + `</a>`).join("");
   header.innerHTML = `<nav class="menu" aria-label="${SITE_NAME}">${items}</nav>`;
   const nav = header.querySelector("nav.menu");
   nav.style.setProperty("--g", GRID_SIZE + "px");

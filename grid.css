@@ -504,3 +504,28 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .rm-psrc { gap: 0 14px; }
 .room .rm-minis button.thing { background: #fff; }
 .room .rm-minis button.thing img { object-fit: contain; }
+
+/* color picker: the picture and the gallery end on the same line (19 squares: the tabs + 6 rows of pictures) */
+.room .rm-stage.rm-fixed { height: calc(var(--g) * 19); min-height: 0; justify-content: center; overflow: hidden; }
+.room .rm-stage.rm-fixed canvas { max-height: calc(var(--g) * 18); width: auto; max-width: 100%; }
+.room .rm-pickwrap .rm-minis, .room .rm-pickwrap .rm-minis.open { height: calc(var(--g) * 18); max-height: none; align-content: start; }
+
+/* the star square in the menu */
+.menu-sq.menu-star span { font: 700 22px/1 "Courier New", ui-monospace, monospace; padding-top: 6px; animation: rm-twinkle 3.2s ease-in-out infinite; }
+#site-header a.menu-sq.menu-star.current span, .menu-sq.menu-star:hover span { animation: none; }
+.rm-star { display: none !important; }
+
+/* today's stars: the horoscope as a page, on the grid */
+.g-starpage { max-width: calc(var(--g) * 20); }
+.g-starpage .rm-starpage { line-height: var(--g); }
+.g-starpage h3 { font-size: 15px; margin: 0; line-height: calc(var(--g) * 2); color: var(--ink); }
+.g-starpage .rm-sblock { border-top: 0; padding: 0 10px; margin: 0 0 var(--g); background: #fff; box-shadow: inset 1px 1px 0 var(--gl), 1px 1px 0 var(--gl); line-height: var(--g); }
+.g-starpage .rm-sfoot { margin: 0; font-size: 11px; }
+.g-starpage form label { display: flex; align-items: center; gap: 0 14px; height: var(--g); margin: 0; }
+.g-starpage form input { height: var(--g); border: 0; padding: 1px 7px 0; background: #fff; box-shadow: inset 1px 1px 0 var(--gl), 1px 1px 0 var(--gl); width: calc(var(--g) * 8); }
+.g-starpage .rm-btn { height: var(--g); padding: 0 12px; background: var(--tone); color: var(--ink); border: 0; }
+@media (max-width: 760px) {
+  .room .rm-stage.rm-fixed { height: calc(var(--g) * 12); }
+  .room .rm-stage.rm-fixed canvas { max-height: calc(var(--g) * 11); }
+  .room .rm-pickwrap .rm-minis, .room .rm-pickwrap .rm-minis.open { height: calc(var(--g) * 6); }
+}
