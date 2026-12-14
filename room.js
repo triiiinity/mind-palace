@@ -3751,7 +3751,8 @@
     { key: "master-chief", title: "master chief", tags: ["figure"] },
     { key: "sand-dollar-1988", title: "sand dollar, 1988", tags: ["ornament"] },
     { key: "painted-oval", title: "painted oval", tags: ["keepsake"] },
-    { key: "pills", title: "pills", tags: [] }
+    { key: "pills", title: "pills", tags: [] },
+    { key: "music-box", title: "music box", tags: ["keepsake"] }
   ];
   async function bringStarters() {
     const had = new Set(store.get("thingsStarted", []).concat(things.map((t) => t.starter).filter(Boolean)));
