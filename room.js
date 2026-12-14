@@ -3752,7 +3752,15 @@
     { key: "sand-dollar-1988", title: "sand dollar, 1988", tags: ["ornament"] },
     { key: "painted-oval", title: "painted oval", tags: ["keepsake"] },
     { key: "pills", title: "pills", tags: [] },
-    { key: "music-box", title: "music box", tags: ["keepsake"] }
+    { key: "music-box", title: "music box", tags: ["keepsake"] },
+    { key: "glass-apple", title: "glass apple", tags: ["glass"] },
+    { key: "pink-glass-cube", title: "pink glass cube", tags: ["glass"] },
+    { key: "glass-flower-bottle", title: "glass flower bottle", tags: ["glass", "perfume"] },
+    { key: "little-dog", title: "little dog", tags: ["figure"] },
+    { key: "dolphin-paperweight", title: "dolphin paperweight", tags: ["glass"] },
+    { key: "perfume-bottle", title: "perfume bottle", tags: ["perfume", "glass"] },
+    { key: "pill-cutter", title: "pill cutter", tags: [] },
+    { key: "fantasia-eyeshadow", title: "fantasia eyeshadow", tags: ["makeup"] }
   ];
   async function bringStarters() {
     const had = new Set(store.get("thingsStarted", []).concat(things.map((t) => t.starter).filter(Boolean)));
