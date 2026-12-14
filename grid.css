@@ -163,14 +163,17 @@ main, main.room {
 .room #rm-realadd input { width: calc(var(--g) * 7); }
 .room #rm-realadd input[name=title] { width: calc(var(--g) * 4); }
 .room #rm-realadd button { width: calc(var(--g) * 2); height: var(--g); background: var(--ink); color: #fff; }
+/* three across (two on a phone), each picture a whole number of squares wide, square, with
+   its caption in the square underneath and one empty square between rows */
 .room .rm-grid.four, .room .rm-grid {
-  --tw: round(down, calc((100% - var(--g) * 3) / 4), var(--g));
-  grid-template-columns: repeat(4, var(--tw)); gap: var(--g); margin-top: var(--g);
-  align-items: start;
+  grid-template-columns: repeat(3, round(down, calc((100% - var(--g) * 2) / 3), var(--g)));
+  gap: var(--g); margin-top: var(--g); align-items: start;
 }
-.room .rm-tile .rm-pic { aspect-ratio: auto; width: var(--tw); height: var(--tw); }
+.room .rm-tile .rm-pic { aspect-ratio: 1 / 1; width: 100%; height: auto; }
 .room .rm-tile .rm-cap { display: block; height: var(--g); line-height: 14px; overflow: hidden; font-size: 11px; margin: 0; padding: 0; }
-.room .rm-loading { grid-template-columns: repeat(4, var(--tw)); gap: var(--g); }
+.room .rm-loading { grid-template-columns: repeat(3, round(down, calc((100% - var(--g) * 2) / 3), var(--g))); gap: var(--g); }
+#rm-imore { height: var(--g); }
+#rm-imore:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- library ---------- */
 .room .rm-libdrop {
@@ -327,7 +330,7 @@ button.g-day.today:not(.on) { box-shadow: inset 0 0 0 1px var(--ink); }
   :root { --left: calc(var(--g) * 2); }
   .menu-sq { left: 1px; }
   main, main.room { width: round(down, calc(100vw - var(--left)), var(--g)); padding-right: 0; }
-  .room .rm-grid.four, .room .rm-grid, .room .rm-loading { --tw: round(down, calc((100% - var(--g)) / 2), var(--g)); grid-template-columns: repeat(2, var(--tw)); }
+  .room .rm-grid.four, .room .rm-grid { grid-template-columns: repeat(2, round(down, calc((100% - var(--g)) / 2), var(--g))); }
   .room .rm-pickwrap { grid-template-columns: 100%; }
   .room .rm-pickwrap .rm-minis, .room .rm-minis.open { max-height: calc(var(--g) * 6); grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: calc(var(--g) * 3); overflow-x: auto; overflow-y: hidden; }
   .room .rm-bin ul { grid-template-columns: 100%; }
@@ -366,3 +369,83 @@ button.g-day.today:not(.on) { box-shadow: inset 0 0 0 1px var(--ink); }
 .g-stepcol i { box-shadow: inset 1px 1px 0 #ececec; }
 .g-stepcol i.goal { box-shadow: inset 0 1px 0 var(--ink), inset 1px 0 0 #ececec; }
 @media (max-width: 760px) { .g-trackbox { --name-w: calc(var(--g) * 4); } }
+
+/* ============================================================
+   COLOR, from your color bank (sitePalette in base.js):
+   --tone-light / --tone / --tone-dark are your own grays.
+   Each goal / habit has its own color (--c), picked from the bank.
+   Text stays black.
+   ============================================================ */
+#site-header a.menu-sq.current { background: var(--tone); color: var(--ink); }
+.menu-sq:hover { background: var(--tone-light); }
+.g-bar button, .room .rm-bigbar.g-bar .rm-btn, .room #rm-realadd button { background: var(--tone); color: var(--ink); }
+.g-bar button:hover, .room .rm-bigbar.g-bar .rm-btn:hover { background: var(--tone-dark); color: var(--ink); }
+
+/* trackers: a color square, then the name, then the days in that color */
+.g-track .g-sw { width: var(--g); height: var(--g); flex: none; padding: 0; background: var(--c); box-shadow: inset 1px 1px 0 #c4c4c4, inset 0 0 0 4px #fff; }
+.g-track .g-sw:hover { box-shadow: inset 1px 1px 0 #c4c4c4, inset 0 0 0 2px #fff; }
+.g-track[data-id] .g-name { width: calc(var(--g) * 6); }
+.g-track button.g-day.on, .g-track button.g-day.on.today { background: var(--c); box-shadow: inset 1px 1px 0 #c4c4c4; }
+button.g-day.today.on { outline: 1px solid var(--ink); outline-offset: -1px; }
+.g-cpick {
+  display: grid; grid-template-columns: repeat(auto-fill, var(--g)); grid-auto-rows: var(--g);
+  width: calc(var(--g) * 15); max-width: 100%; margin-left: var(--g); background: #fff;
+  box-shadow: 0 0 0 1px var(--ink); position: relative; z-index: 5;
+}
+.g-cpick button { width: var(--g); height: var(--g); padding: 0; }
+.g-cpick button:hover, .g-cpick button.on { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px var(--ink); }
+
+/* steps + month in your grays */
+.g-stepcol i.on { background: var(--tone); }
+.g-stepcol.hit i.on { background: var(--tone-dark); }
+.g-md { background: color-mix(in srgb, var(--tone-dark) calc(var(--k) * 100%), #fff); color: var(--ink); }
+.g-md.hit::after { border-color: var(--tone-dark) var(--tone-dark) transparent transparent; }
+
+/* food */
+.g-gap { margin-top: var(--g); }
+.g-frow { display: flex; height: var(--g); align-items: stretch; }
+.g-frow > * { height: var(--g); line-height: var(--g); }
+.room .g-frow input, .g-frow .g-fname, .g-frow .g-fnum {
+  border: 0; margin: 0; padding: 1px 7px 0; font: inherit; color: var(--ink);
+  background: #fff; box-shadow: inset 1px 1px 0 var(--gl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.room .g-frow input[name=name], .g-frow .g-fname { width: calc(var(--g) * 7); flex: none; }
+.room .g-frow input[name=kcal], .room .g-frow input[name=protein], .g-frow .g-fnum { width: calc(var(--g) * 3); flex: none; }
+.g-frow .g-fnum { text-align: right; padding-right: 8px; }
+.room .g-fadd input { box-shadow: inset 1px 1px 0 var(--ink); }
+.room .g-fadd input[name=protein] { box-shadow: inset 1px 1px 0 var(--ink), inset -1px 0 0 var(--ink); }
+.g-fadd { margin-bottom: 0; width: fit-content; box-shadow: 0 1px 0 var(--ink); }
+.g-fadd button { width: calc(var(--g) * 2); flex: none; background: var(--tone); color: var(--ink); }
+.g-ftotal .g-fname, .g-ftotal .g-fnum { background: var(--tone-light); font-weight: 700; }
+.g-fgoals { gap: 0 var(--g); margin: var(--g) 0 0; }
+.room .g-fgoals input { width: calc(var(--g) * 3); margin-left: 6px; }
+.g-fsq { display: grid; grid-template-columns: repeat(auto-fill, var(--g)); grid-auto-rows: var(--g); width: calc(var(--g) * 20); max-width: 100%; min-height: var(--g); margin: 0 0 var(--g); }
+.g-fsq i { display: block; box-shadow: inset 1px 1px 0 #c4c4c4; background: #fff; }
+.g-fsq i.on { background: var(--tone); }
+.g-fsq i.on.over { background: var(--tone-dark); }
+.g-fsq i.goal { box-shadow: inset 1px 1px 0 #c4c4c4, inset -2px 0 0 var(--ink); }
+.g-fweek { display: flex; flex-wrap: wrap; }
+.g-fweek > span { display: flex; flex-direction: column; width: calc(var(--g) * 3); }
+.g-fweek > span > * { height: var(--g); line-height: var(--g); padding-left: 7px; box-shadow: inset 1px 1px 0 #c4c4c4; background: #fff; font-weight: 400; }
+.g-fweek b { color: var(--muted); background: transparent !important; box-shadow: none !important; }
+.g-fweek .today b { color: var(--ink); font-weight: 700; }
+
+@media (max-width: 760px) {
+  .g-track[data-id] .g-name { width: calc(var(--g) * 3); }
+  .room .g-frow input[name=name], .g-frow .g-fname { width: calc(var(--g) * 4); }
+  .room .g-frow input[name=kcal], .room .g-frow input[name=protein], .g-frow .g-fnum { width: calc(var(--g) * 2); padding: 1px 4px 0; }
+  .g-fweek > span { width: calc(var(--g) * 2); }
+  .g-fweek > span > * { padding-left: 4px; font-size: 11px; }
+}
+.g-cpickrow { grid-column: 1 / -1; gap: 0 var(--g); padding: 0 8px; }
+.g-cpickrow button { width: auto !important; box-shadow: none !important; }
+@media (max-width: 760px) {
+  .g-track .g-x { display: none; }       /* on a phone: tap the color square for done / delete */
+  .g-cpick { margin-left: 0; width: 100%; }
+}
+@media (max-width: 760px) {
+  .g-fweek { flex-direction: column; }
+  .g-fweek > span { flex-direction: row; width: auto; }
+  .g-fweek > span > b { width: var(--g); padding-left: 0; text-align: center; }
+  .g-fweek > span > span { width: calc(var(--g) * 3); }
+}

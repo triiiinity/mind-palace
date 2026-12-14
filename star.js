@@ -1,6 +1,6 @@
 /* ============================================================
    STAR.JS — the little star in its own square in the menu
-   column (under the page squares). Click it for today's horoscope.
+   column, right under the page squares. Click it for today's horoscope.
 
    No AI and no horoscope website: it works out where the Sun,
    Moon and planets really are today (astronomy-engine, in
@@ -158,7 +158,7 @@
   // sits in its own grid square in the menu column, under the page squares
   function place() {
     const G = typeof GRID_SIZE === "number" ? GRID_SIZE : 28;
-    const n = (typeof MENU !== "undefined" ? MENU.length : 10) + 1;     // one empty square, then the star
+    const n = typeof MENU !== "undefined" ? MENU.length : 10;     // right under the last page square
     const at = typeof menuSlot === "function" ? menuSlot(n) : { left: G, top: (3 + n * 2) * G };
     star.style.left = at.left + 1 + "px";
     star.style.top = at.top + 1 + "px";

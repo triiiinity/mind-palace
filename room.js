@@ -2167,6 +2167,7 @@
                        photographs of it on Wikimedia Commons
      ============================================================ */
 
+  const IMG_PAGE = 48;           // pictures at a time (a multiple of 3 and 2, so the rows come out even); "more" adds another 48
   let imgOff = new Set(store.get("imgOff", []));     // words you switched off in the feed
   let imgView = "feed", imgFirst = "";
 
@@ -2238,9 +2239,10 @@
     if (!on.length) { grid.innerHTML = `<p class="rm-empty">switch on a word above, or type a new one.</p>`; $("rm-ist").textContent = ""; return; }
     // pictures show up as each word comes back (instead of waiting for the slowest one):
     // a few from each word as it arrives, then the rest mixed in at the end
+    let limit = IMG_PAGE;
     const shown = [], seen = new Set(), stay = () => $("rm-igrid") === grid && root.dataset.page === "images";
     const put = (items) => {
-      items = items.filter((w) => !seen.has(w.id) && shown.length < 96);
+      items = items.filter((w) => !seen.has(w.id)).slice(0, Math.max(0, limit - shown.length));
       if (!items.length || !stay()) return;
       if (!shown.length) grid.innerHTML = "";
       items.forEach((w) => { seen.add(w.id); shown.push(w); });
@@ -2254,10 +2256,17 @@
       l = shuffle(l); put(l.slice(0, w === first ? 12 : 4)); return l;
     })));
     if (!stay()) return;
+    // everything left, mixed: fills up the first 48, the rest waits for "more"
     const pools = lists.map((l) => l.filter((w) => !seen.has(w.id)));
     const rest = [];
-    while (pools.some((p) => p.length) && shown.length + rest.length < 96) pools.forEach((p) => { if (p.length) rest.push(p.pop()); });
-    put(rest);
+    while (pools.some((p) => p.length)) pools.forEach((p) => { if (p.length) rest.push(p.pop()); });
+    put(rest.splice(0, limit - shown.length));
+    const more = () => {
+      let m = $("rm-imore");
+      if (!rest.length) { if (m) m.remove(); return; }
+      if (!m) { grid.insertAdjacentHTML("afterend", `<div class="g-row"><button type="button" id="rm-imore">more</button></div>`); m = $("rm-imore"); m.addEventListener("click", () => { limit += IMG_PAGE; put(rest.splice(0, IMG_PAGE)); more(); }); }
+    };
+    more();
     if (!shown.length && $("rm-ist")) $("rm-ist").textContent = "";
     if (!shown.length) grid.innerHTML = `<p class="rm-empty">nothing came back for these words. try another, or check your connection.</p>`;
   }
@@ -3346,12 +3355,25 @@
     return Math.max(7, Math.min(28, Math.floor(w / G) - 10));
   }
   // one row of a tracker: name, a square per day, how many
+  // every goal / habit gets its own color from your color bank: your grays first
+  function rowColors() {
+    const bank = [...new Set(colors.map((c) => c.hex))];
+    const grays = (typeof bankGrays === "function" ? bankGrays().map((g) => g.hex) : []).filter((h) => hexToHsl(h).l < 0.82);
+    return { grays, rest: byHue(bank.filter((h) => !grays.includes(h)).map((hex) => ({ hex }))).map((c) => c.hex) };
+  }
+  function giveColors(items, save) {
+    const { grays, rest } = rowColors(), pool = grays.length ? grays : rest;
+    let changed = false;
+    items.forEach((it, i) => { if (!it.color && pool.length) { it.color = pool[(items.indexOf(it) * 3) % pool.length]; changed = true; } });
+    if (changed) save();
+  }
   function trackRows(items, days, opts) {
     const todayD = dayOf(Date.now());
     const head = `<div class="g-track g-trackhead"><span class="g-name"></span>${days.map((d) => `<span class="g-day${d === todayD ? " today" : ""}" title="${d}">${letterOf(d)}</span>`).join("")}<span class="g-n"></span><span class="g-x"></span></div>`;
     return head + items.map((it) => {
       const got = days.filter((d) => it.days && it.days[d]).length;
-      return `<div class="g-track${it.done ? " done" : ""}" data-id="${it.id}">
+      return `<div class="g-track${it.done ? " done" : ""}" data-id="${it.id}" style="--c:${esc(it.color || "var(--tone-dark)")}">
+        <button type="button" class="g-sw" data-sw="${it.id}" aria-label="color for ${esc(it.name)}" title="pick a color from your color bank"></button>
         <input class="g-name" value="${esc(it.name)}" aria-label="name" data-name="${it.id}">
         ${days.map((d) => `<button type="button" class="g-day${it.days && it.days[d] ? " on" : ""}${d === todayD ? " today" : ""}" data-day="${d}" aria-label="${esc(it.name)} ${d}"></button>`).join("")}
         <span class="g-n rm-why">${got}</span>
@@ -3361,6 +3383,29 @@
     }).join("");
   }
   function wireTrack(box, items, save, redraw) {
+    // the color square at the start of a row: pick another color from the bank
+    box.querySelectorAll("[data-sw]").forEach((sw) => sw.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const it = items.find((x) => x.id === sw.dataset.sw);
+      document.querySelectorAll(".g-cpick").forEach((x) => x.remove());
+      const { grays, rest } = rowColors();
+      const all = grays.concat(rest).slice(0, 120);
+      if (!all.length) { sw.title = "pick some colors in the color picker first"; return; }
+      const pop = document.createElement("div");
+      pop.className = "g-cpick";
+      pop.innerHTML = all.map((h) => `<button type="button" data-h="${esc(h)}" style="background:${esc(h)}" class="${h === it.color ? "on" : ""}" aria-label="${esc(h)}"></button>`).join("")
+        + `<div class="g-row g-cpickrow">${"done" in it || box.querySelector("[data-done]") ? `<button type="button" data-pdone>${it.done ? "not done yet" : "done ✓"}</button>` : ""}<button type="button" data-pdel class="rm-why">delete</button></div>`;
+      sw.closest(".g-track").after(pop);
+      const pd = pop.querySelector("[data-pdone]");
+      if (pd) pd.addEventListener("click", () => { it.done = !it.done; save(); redraw(); });
+      const px = pop.querySelector("[data-pdel]");
+      px.addEventListener("click", () => { if (!confirmTwice(px, "delete?")) return; items.splice(items.indexOf(it), 1); save(); redraw(); });
+      pop.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => {
+        it.color = b.dataset.h; save(); pop.remove();
+        sw.closest(".g-track").style.setProperty("--c", it.color);
+      }));
+      setTimeout(() => document.addEventListener("click", function off(ev) { if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener("click", off); } }), 0);
+    }));
     box.style.setProperty("--days", box.querySelectorAll(".g-trackhead .g-day").length);
     if (!box.querySelector(".g-track[data-id]")) box.style.setProperty("--days", 0);
     box.querySelectorAll(".g-track[data-id]").forEach((row) => {
@@ -3400,6 +3445,7 @@
     const input = addBar($("rm-gbar"), "add a goal", (t) => { goals.push({ id: uid(), name: t, start: dayOf(Date.now()), end: "", days: {} }); saveAll(); showGoals(); });
     if (window.innerWidth >= 760) input.focus();
     const days = lastDays(dayCount());
+    giveColors(goals, saveAll);
     $("rm-glive").innerHTML = live.length ? trackRows(live, days, { done: true }) : "";
     wireTrack($("rm-glive"), goals, saveAll, showGoals);
     if (done.length) { $("rm-gdone").innerHTML = trackRows(done, days, { done: true }); wireTrack($("rm-gdone"), goals, saveAll, showGoals); }
@@ -3433,7 +3479,9 @@
       <div class="g-row rm-why">${new Date().toLocaleDateString("en-US", { month: "long" }).toLowerCase()}</div>
       <div class="g-month" id="rm-fmonth"></div>
       <div class="g-row rm-why">the plan</div>
-      <textarea class="g-plan" id="rm-fplan" placeholder="paste your plan here">${esc(fit.plan || "")}</textarea>`;
+      <textarea class="g-plan" id="rm-fplan" placeholder="paste your plan here">${esc(fit.plan || "")}</textarea>
+      <div class="g-row rm-why g-gap">food today</div>
+      <div id="rm-food"></div>`;
     const num = (x) => Math.max(0, parseInt(String(x).replace(/[^0-9]/g, ""), 10) || 0);
     $("rm-fsteps").addEventListener("change", (e) => { const n = num(e.target.value); if (n) fit.steps[todayD] = n; else delete fit.steps[todayD]; saveFit(); showFitness(); });
     $("rm-ftarget").addEventListener("change", (e) => { fit.target = num(e.target.value) || 8000; saveFit(); showFitness(); });
@@ -3445,9 +3493,11 @@
       saveFit(); showFitness();
     }));
     addBar($("rm-fbar"), "add a habit", (t) => { fit.habits.push({ id: uid(), name: t, days: {} }); saveFit(); showFitness(); });
+    giveColors(fit.habits, saveFit);
     $("rm-fhab").innerHTML = trackRows(fit.habits, days, {});
     wireTrack($("rm-fhab"), fit.habits, () => { saveFit(); drawMonth(); }, showFitness);
     $("rm-fplan").addEventListener("input", (e) => { fit.plan = e.target.value; saveFit(); });
+    drawFood();
     // the month: each day gets darker with every habit done; a black corner = step goal
     const drawMonth = () => {
       const now = new Date(), y = now.getFullYear(), m = now.getMonth();
@@ -3461,6 +3511,64 @@
       $("rm-fmonth").innerHTML = cells.join("");
     };
     drawMonth();
+  }
+
+  /* FOOD: what you ate today, with its calories and protein (you type the numbers,
+     from the label or wherever). Every food you add is remembered: start typing it
+     next time and its numbers fill in. Goals are yours to set (or leave blank).
+     The squares: one per 100 calories, one per 10 g of protein. */
+  function drawFood() {
+    const box = $("rm-food");
+    if (!box) return;
+    fit.food = fit.food || {}; fit.foods = fit.foods || {};
+    const d = dayOf(Date.now()), list = fit.food[d] = fit.food[d] || [];
+    const sum = (l, k) => l.reduce((t, x) => t + (+x[k] || 0), 0);
+    const kc = sum(list, "kcal"), pr = sum(list, "protein");
+    const squares = (n, goal, label) => {
+      const count = Math.max(n, goal || 0);
+      return `<div class="g-fsq" aria-label="${label}">${Array.from({ length: count }, (_, i) => `<i class="${i < n ? "on" : ""}${goal && i === goal - 1 ? " goal" : ""}${goal && i >= goal ? " over" : ""}"></i>`).join("")}</div>`;
+    };
+    const week = lastDays(7);
+    box.innerHTML = `
+      <form class="g-frow g-fadd" id="rm-fadd" autocomplete="off">
+        <input name="name" list="rm-foods" placeholder="add a food" aria-label="food">
+        <input name="kcal" inputmode="numeric" placeholder="cal" aria-label="calories">
+        <input name="protein" inputmode="decimal" placeholder="prot g" aria-label="protein in grams">
+        <button type="submit">add</button>
+        <datalist id="rm-foods">${Object.values(fit.foods).map((f) => `<option value="${esc(f.name)}">${f.kcal || 0} cal · ${f.protein || 0} g</option>`).join("")}</datalist>
+      </form>
+      ${list.map((x) => `<div class="g-frow" data-fid="${x.id}"><span class="g-fname">${esc(x.name)}</span><span class="g-fnum">${x.kcal || ""}</span><span class="g-fnum">${x.protein ? x.protein + " g" : ""}</span><button type="button" class="g-x" data-fdel="${x.id}" aria-label="delete">×</button></div>`).join("")}
+      <div class="g-frow g-ftotal"><span class="g-fname">today</span><span class="g-fnum">${kc}</span><span class="g-fnum">${pr ? Math.round(pr) + " g" : "0 g"}</span></div>
+      <div class="g-row g-fgoals">
+        <label class="rm-why">calorie goal <input id="rm-fkgoal" inputmode="numeric" value="${fit.kcalGoal || ""}"></label>
+        <label class="rm-why">protein goal <input id="rm-fpgoal" inputmode="numeric" value="${fit.proteinGoal || ""}"> g</label>
+      </div>
+      <div class="g-row rm-why">calories · 1 square = 100</div>
+      ${squares(Math.round(kc / 100), fit.kcalGoal ? Math.round(fit.kcalGoal / 100) : 0, "calories")}
+      <div class="g-row rm-why">protein · 1 square = 10 g</div>
+      ${squares(Math.round(pr / 10), fit.proteinGoal ? Math.round(fit.proteinGoal / 10) : 0, "protein")}
+      <div class="g-row rm-why">this week</div>
+      <div class="g-fweek">${week.map((w) => { const l = fit.food[w] || []; return `<span class="${w === d ? "today" : ""}"><b>${letterOf(w)}</b><span>${l.length ? sum(l, "kcal") : ""}</span><span>${l.length ? Math.round(sum(l, "protein")) + " g" : ""}</span></span>`; }).join("")}</div>`;
+    const f = $("rm-fadd");
+    // a food you've had before: its numbers fill in
+    f.name.addEventListener("input", () => {
+      const k = fit.foods[plain(f.name.value)];
+      if (k) { f.kcal.value = k.kcal || ""; f.protein.value = k.protein || ""; }
+    });
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = f.name.value.trim(); if (!name) return;
+      const kcal = Math.max(0, parseInt(f.kcal.value, 10) || 0), protein = Math.max(0, Math.round((parseFloat(f.protein.value) || 0) * 10) / 10);
+      list.push({ id: uid(), name, kcal, protein });
+      fit.foods[plain(name)] = { name, kcal, protein };
+      saveFit(); drawFood();
+      const again = $("rm-fadd"); if (again && window.innerWidth >= 760) again.name.focus();
+    });
+    box.querySelectorAll("[data-fdel]").forEach((b) => b.addEventListener("click", () => {
+      fit.food[d] = list.filter((x) => x.id !== b.dataset.fdel); saveFit(); drawFood();
+    }));
+    const goal = (id, k) => $(id).addEventListener("change", (e) => { fit[k] = Math.max(0, parseInt(e.target.value, 10) || 0) || ""; saveFit(); drawFood(); });
+    goal("rm-fkgoal", "kcalGoal"); goal("rm-fpgoal", "proteinGoal");
   }
 
   /* ============================================================

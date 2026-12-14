@@ -108,6 +108,38 @@ function menuSlot(n) {
   return { left, top: (MENU_TOP + n * MENU_EVERY) * GRID_SIZE };
 }
 
+/* ---------- THE SITE'S COLORS: from your color bank ----------
+   The grays in your color bank (any color with almost no color in it) color the
+   site: the page you're on, buttons, filled-in squares. No grays yet: plain grays.
+   --tone-light, --tone, --tone-dark = your lightest, middle and darkest grays
+   (close to these lightnesses). --grays = how many grays you have.             */
+function hslOf(hex) {
+  const n = parseInt(String(hex).slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  if (mx === mn) return { h: 0, s: 0, l };
+  const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  const h = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: h * 60, s, l };
+}
+function bankGrays() {
+  let bank = [];
+  try { bank = JSON.parse(localStorage.getItem("room:colors")) || []; } catch (e) {}
+  const seen = new Set();
+  return bank.map((c) => c.hex).filter((h) => /^#[0-9a-f]{6}$/i.test(h) && !seen.has(h) && seen.add(h))
+    .map((hex) => ({ hex, ...hslOf(hex) })).filter((c) => c.s < 0.16 || (c.l > 0.2 && c.l < 0.85 && c.s * (1 - Math.abs(2 * c.l - 1)) < 0.06))
+    .sort((a, b) => b.l - a.l);
+}
+function sitePalette() {
+  const grays = bankGrays();
+  const near = (l, d) => grays.length ? grays.reduce((a, b) => Math.abs(b.l - l) < Math.abs(a.l - l) ? b : a).hex : d;
+  const root = document.documentElement.style;
+  root.setProperty("--tone-light", near(0.88, "#ececec"));
+  root.setProperty("--tone", near(0.72, "#bdbdbd"));
+  root.setProperty("--tone-dark", near(0.45, "#6f6f6f"));
+  root.setProperty("--grays", grays.length);
+  window.SITE_GRAYS = grays.map((g) => g.hex);
+}
+
 /* ---------- THE GRID IS THE PAPER ----------
    The grid moves with the page, like grid paper, so everything on it stays in
    its squares. When you stop scrolling, the page settles onto the nearest grid
@@ -281,6 +313,8 @@ function step(d) {
 /* ---------- GO ---------- */
 
 document.addEventListener("DOMContentLoaded", () => {
+  sitePalette();
+  window.addEventListener("hashchange", sitePalette);
   renderHeader();
   buildLightbox();
   startGrid();
