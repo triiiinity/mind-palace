@@ -3474,15 +3474,14 @@
         <span class="g-name rm-why">1 square = 1,000</span>
         ${days.map((d) => { const k = Math.min(rowsK, Math.floor((fit.steps[d] || 0) / 1000)); return `<button type="button" class="g-stepcol${d === todayD ? " today" : ""}${(fit.steps[d] || 0) >= fit.target ? " hit" : ""}" data-d="${d}" title="${d}: ${(fit.steps[d] || 0).toLocaleString()} steps">${Array.from({ length: rowsK }, (_, r) => `<i class="${rowsK - r <= k ? "on" : ""}${rowsK - r === tk ? " goal" : ""}"></i>`).join("")}<b>${letterOf(d)}</b></button>`; }).join("")}
       </div>
+      <div id="rm-food"></div>
       <div class="g-row rm-why">every day</div>
       <div id="rm-fbar"></div>
       <div class="g-trackbox" id="rm-fhab"></div>
       <div class="g-row rm-why">${new Date().toLocaleDateString("en-US", { month: "long" }).toLowerCase()}</div>
       <div class="g-month" id="rm-fmonth"></div>
-      <div class="g-row rm-why">the plan</div>
-      <textarea class="g-plan" id="rm-fplan" placeholder="paste your plan here">${esc(fit.plan || "")}</textarea>
-      <div class="g-row rm-why g-gap">food today</div>
-      <div id="rm-food"></div>`;
+      <div class="g-row rm-why">high protein snacks</div>
+      <div id="rm-snacks"></div>`;
     const num = (x) => Math.max(0, parseInt(String(x).replace(/[^0-9]/g, ""), 10) || 0);
     $("rm-fsteps").addEventListener("change", (e) => { const n = num(e.target.value); if (n) fit.steps[todayD] = n; else delete fit.steps[todayD]; saveFit(); showFitness(); });
     $("rm-ftarget").addEventListener("change", (e) => { fit.target = num(e.target.value) || 8000; saveFit(); showFitness(); });
@@ -3497,8 +3496,8 @@
     giveColors(fit.habits, saveFit);
     $("rm-fhab").innerHTML = trackRows(fit.habits, days, {});
     wireTrack($("rm-fhab"), fit.habits, () => { saveFit(); drawMonth(); }, showFitness);
-    $("rm-fplan").addEventListener("input", (e) => { fit.plan = e.target.value; saveFit(); });
     drawFood();
+    drawSnacks();
     // the month: each day gets darker with every habit done; a black corner = step goal
     const drawMonth = () => {
       const now = new Date(), y = now.getFullYear(), m = now.getMonth();
@@ -3531,6 +3530,9 @@
     };
     const week = lastDays(7);
     box.innerHTML = `
+      <div class="g-fboth">
+      <div class="g-fleft">
+      <div class="g-row rm-why">food today</div>
       <form class="g-frow g-fadd" id="rm-fadd" autocomplete="off">
         <input name="name" list="rm-foods" placeholder="add a food" aria-label="food">
         <input name="kcal" inputmode="numeric" placeholder="cal" aria-label="calories">
@@ -3540,6 +3542,8 @@
       </form>
       ${list.map((x) => `<div class="g-frow" data-fid="${x.id}"><span class="g-fname">${esc(x.name)}</span><span class="g-fnum">${x.kcal || ""}</span><span class="g-fnum">${x.protein ? x.protein + " g" : ""}</span><button type="button" class="g-x" data-fdel="${x.id}" aria-label="delete">×</button></div>`).join("")}
       <div class="g-frow g-ftotal"><span class="g-fname">today</span><span class="g-fnum">${kc}</span><span class="g-fnum">${pr ? Math.round(pr) + " g" : "0 g"}</span></div>
+      </div>
+      <div class="g-fright">
       <div class="g-row g-fgoals">
         <label class="rm-why">calorie goal <input id="rm-fkgoal" inputmode="numeric" value="${fit.kcalGoal || ""}"></label>
         <label class="rm-why">protein goal <input id="rm-fpgoal" inputmode="numeric" value="${fit.proteinGoal || ""}"> g</label>
@@ -3548,8 +3552,11 @@
       ${squares(Math.round(kc / 100), fit.kcalGoal ? Math.round(fit.kcalGoal / 100) : 0, "calories")}
       <div class="g-row rm-why">protein · 1 square = 10 g</div>
       ${squares(Math.round(pr / 10), fit.proteinGoal ? Math.round(fit.proteinGoal / 10) : 0, "protein")}
+      <div class="g-row rm-why">${fit.kcalGoal || fit.proteinGoal ? `left today: ${fit.kcalGoal ? Math.max(0, fit.kcalGoal - kc) + " cal" : ""}${fit.kcalGoal && fit.proteinGoal ? " · " : ""}${fit.proteinGoal ? Math.max(0, Math.round(fit.proteinGoal - pr)) + " g protein" : ""}` : ""}</div>
+      </div>
+      </div>
       <div class="g-row rm-why">this week</div>
-      <div class="g-fweek">${week.map((w) => { const l = fit.food[w] || []; return `<span class="${w === d ? "today" : ""}"><b>${letterOf(w)}</b><span>${l.length ? sum(l, "kcal") : ""}</span><span>${l.length ? Math.round(sum(l, "protein")) + " g" : ""}</span></span>`; }).join("")}</div>`;
+      <div class="g-fweek g-gapb">${week.map((w) => { const l = fit.food[w] || []; return `<span class="${w === d ? "today" : ""}"><b>${letterOf(w)}</b><span>${l.length ? sum(l, "kcal") : ""}</span><span>${l.length ? Math.round(sum(l, "protein")) + " g" : ""}</span></span>`; }).join("")}</div>`;
     const f = $("rm-fadd");
     // a food you've had before: its numbers fill in
     f.name.addEventListener("input", () => {
@@ -3842,6 +3849,42 @@
       things = things.filter((x) => x !== t); saveThings();
       ["c", "o"].forEach((k) => { shelfDel(thingFile(t.id, k)).catch(() => {}); if (share.code) fetch(fileUrl(thingFile(t.id, k)), { method: "DELETE" }).catch(() => {}); });
       showThings();
+    });
+  }
+
+  /* HIGH PROTEIN SNACKS: a list to remember (calories + protein, roughly).
+     Tap + to put one in today's food. × takes it off the list; add your own. */
+  const SNACKS = [
+    ["greek yogurt cup, plain (5.3 oz)", 90, 15], ["skyr cup (5.3 oz)", 110, 15], ["cottage cheese, ½ cup", 90, 12],
+    ["2 hard-boiled eggs", 140, 12], ["string cheese", 80, 7], ["babybel light", 50, 6],
+    ["turkey slices, 3 oz", 90, 15], ["turkey + cheese roll-ups", 140, 15], ["tuna pouch", 80, 17],
+    ["beef jerky, 1 oz", 80, 11], ["shrimp cocktail, 3 oz", 85, 18], ["smoked salmon, 2 oz", 70, 11],
+    ["edamame, ½ cup", 95, 9], ["chicken breast, 3 oz", 140, 26], ["protein shake (bottle)", 160, 30], ["protein bar", 200, 20]
+  ];
+  function drawSnacks() {
+    const box = $("rm-snacks");
+    if (!box) return;
+    if (!fit.snacks) { fit.snacks = SNACKS.map(([name, kcal, protein]) => ({ id: uid(), name, kcal, protein })); saveFit(); }
+    box.innerHTML = fit.snacks.map((x) => `<div class="g-frow"><span class="g-fname" title="${esc(x.name)}">${esc(x.name)}</span><span class="g-fnum">${x.kcal}</span><span class="g-fnum">${x.protein} g</span><button type="button" class="g-x g-sadd" data-sadd="${x.id}" title="add to food today">+</button><button type="button" class="g-x" data-sdel="${x.id}" aria-label="take off the list">×</button></div>`).join("")
+      + `<form class="g-frow g-fadd" id="rm-sadd" autocomplete="off"><input name="name" placeholder="add a snack" aria-label="snack"><input name="kcal" inputmode="numeric" placeholder="cal" aria-label="calories"><input name="protein" inputmode="decimal" placeholder="prot g" aria-label="protein"><button type="submit">add</button></form>`;
+    box.querySelectorAll("[data-sadd]").forEach((b) => b.addEventListener("click", () => {
+      const x = fit.snacks.find((y) => y.id === b.dataset.sadd), d = dayOf(Date.now());
+      fit.food = fit.food || {}; fit.foods = fit.foods || {};
+      (fit.food[d] = fit.food[d] || []).push({ id: uid(), name: x.name, kcal: x.kcal, protein: x.protein });
+      fit.foods[plain(x.name)] = { name: x.name, kcal: x.kcal, protein: x.protein };
+      saveFit(); drawFood();
+      b.textContent = "✓"; setTimeout(() => { b.textContent = "+"; }, 900);
+    }));
+    box.querySelectorAll("[data-sdel]").forEach((b) => b.addEventListener("click", () => {
+      if (!confirmTwice(b, "×?")) return;
+      fit.snacks = fit.snacks.filter((y) => y.id !== b.dataset.sdel); saveFit(); drawSnacks();
+    }));
+    const f = $("rm-sadd");
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = f.name.value.trim(); if (!name) return;
+      fit.snacks.push({ id: uid(), name, kcal: Math.max(0, parseInt(f.kcal.value, 10) || 0), protein: Math.max(0, parseFloat(f.protein.value) || 0) });
+      saveFit(); drawSnacks();
     });
   }
 

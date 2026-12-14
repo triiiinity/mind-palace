@@ -478,3 +478,15 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 @media (max-width: 760px) {
   .g-tpop { left: var(--g); right: auto; width: calc(100vw - var(--g) * 2); top: var(--g); }
 }
+
+/* fitness: food today on the left, goals + squares on the right */
+.g-fboth { display: flex; flex-wrap: wrap; gap: 0 calc(var(--g) * 2); align-items: flex-start; }
+.g-fleft, .g-fright { flex: none; }
+.g-fright { width: calc(var(--g) * 20); max-width: 100%; }
+.g-fright .g-fgoals { margin: 0; }
+.g-fright .g-fsq { width: 100%; }
+.g-gapb { margin-bottom: var(--g); }
+.g-sadd { font-size: 15px; }
+#rm-snacks { margin-bottom: var(--g); }
+#rm-snacks .g-fadd { margin-top: var(--g); }
+@media (max-width: 760px) { .g-fboth { display: block; } .g-fright { margin-top: var(--g); } }
