@@ -1770,7 +1770,7 @@
 
   function exportData() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []) };
   }
 
   function exportAll() {
@@ -1799,7 +1799,8 @@
     lists = fresh && d.lists ? d.lists : merge(lists, d.lists, "id");
     goals = merge(goals, d.goals, "id");
     if (d.grids) { pieces = merge(pieces, d.grids, "id"); store.set("grids", pieces); }
-    if (d.things) { things = merge(things, d.things, "id"); store.set("things", things); }
+    if (d.things) { things = merge(things, d.things, "id"); dedupeThings(); store.set("things", things); }
+    if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
     if (d.share) {
@@ -3762,6 +3763,17 @@
     { key: "pill-cutter", title: "pill cutter", tags: [] },
     { key: "fantasia-eyeshadow", title: "fantasia eyeshadow", tags: ["makeup"] }
   ];
+  /* NO DOUBLES: the same prepared thing twice (added on two devices), or the exact
+     same picture uploaded twice, keeps only the first one. */
+  function dedupeThings() {
+    const seenKey = new Set(), seenPx = new Set(), before = things.length;
+    things = things.filter((t) => {
+      if (t.starter) { if (seenKey.has(t.starter)) return false; seenKey.add(t.starter); }
+      if (t.pixel) { if (seenPx.has(t.pixel)) return false; seenPx.add(t.pixel); }
+      return true;
+    });
+    return things.length !== before;
+  }
   async function bringStarters() {
     const had = new Set(store.get("thingsStarted", []).concat(things.map((t) => t.starter).filter(Boolean)));
     const todo = STARTER.filter((x) => !had.has(x.key));
@@ -3787,7 +3799,7 @@
 
   function showThings() {
     const v = $("rm-view");
-    if (!showThings.started) { showThings.started = true; bringStarters().then((got) => { if (got && root.dataset.page === "collection") showThings(); }); }
+    if (!showThings.started && caughtUp) { showThings.started = true; bringStarters().then((got) => { if (got && root.dataset.page === "collection") showThings(); }); }
     const tags = [...new Set(things.flatMap((t) => t.tags))].sort();
     v.innerHTML = `
       <div class="g-row g-ttop">
@@ -4125,7 +4137,7 @@
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
-  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things"];
+  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted"];
   async function pullCloud(since, force) {
     if (!share.code) return false;
     try {
@@ -4197,6 +4209,9 @@
   pullCloud(OPENED_AT).then((newer) => {
     if (newer) return location.reload();
     caughtUp = true;
+    // clean up any doubles from before, then add new prepared things (only now, so two devices can't both add them)
+    if (dedupeThings()) saveThings();
+    if (root.dataset.page === "collection") showThings();
     if (savePending) cloudSoon();
   });
 })();
