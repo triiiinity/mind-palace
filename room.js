@@ -3708,6 +3708,24 @@
   }
   async function makeThing(file, status) {
     const img = await blobImage(file);
+    // ALREADY CUT OUT (a PNG with a see-through background, like the ones Claude makes):
+    // keep it exactly as it is, no color change, no cutting; just square it up and make the pixels
+    if (/png$/i.test(file.type) || /\.png$/i.test(file.name)) {
+      const cv = document.createElement("canvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0);
+      const d = c.getImageData(0, 0, cv.width, cv.height).data;
+      let clear = 0; for (let i = 3; i < d.length; i += 4 * 7) if (d[i] < 20) clear++;
+      if (clear / (d.length / 28) > 0.02) {
+        const side = Math.max(cv.width, cv.height), sq = document.createElement("canvas"); sq.width = sq.height = Math.min(side, 700);
+        const k = sq.width / side;
+        sq.getContext("2d").drawImage(cv, (side - cv.width) / 2 * k, (side - cv.height) / 2 * k, cv.width * k, cv.height * k);
+        const px = pixelOf(sq);
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared" };
+        await thingPut(t.id, "o", file);
+        await thingPut(t.id, "c", await canvasBlob(sq));
+        return t;
+      }
+    }
     // keep the original (made smaller) so the cut-out can be redone
     const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
     const oc = document.createElement("canvas"); oc.width = Math.round(img.naturalWidth * k); oc.height = Math.round(img.naturalHeight * k);
@@ -3761,7 +3779,8 @@
     { key: "dolphin-paperweight", title: "dolphin paperweight", tags: ["glass"] },
     { key: "perfume-bottle", title: "perfume bottle", tags: ["perfume", "glass"] },
     { key: "pill-cutter", title: "pill cutter", tags: [] },
-    { key: "fantasia-eyeshadow", title: "fantasia eyeshadow", tags: ["makeup"] }
+    { key: "fantasia-eyeshadow", title: "fantasia eyeshadow", tags: ["makeup"] },
+    { key: "purple-chalk-grid", title: "purple chalk grid", tags: ["my work"] }
   ];
   /* NO DOUBLES: the same prepared thing twice (added on two devices), or the exact
      same picture uploaded twice, keeps only the first one. */
