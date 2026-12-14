@@ -3750,7 +3750,8 @@
     { key: "union-jack-wallet", title: "union jack wallet", tags: ["wallet"] },
     { key: "master-chief", title: "master chief", tags: ["figure"] },
     { key: "sand-dollar-1988", title: "sand dollar, 1988", tags: ["ornament"] },
-    { key: "painted-oval", title: "painted oval", tags: ["keepsake"] }
+    { key: "painted-oval", title: "painted oval", tags: ["keepsake"] },
+    { key: "pills", title: "pills", tags: [] }
   ];
   async function bringStarters() {
     const had = new Set(store.get("thingsStarted", []).concat(things.map((t) => t.starter).filter(Boolean)));
