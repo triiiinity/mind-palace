@@ -25,12 +25,15 @@ const MENU = [
   ["library", "library", "book"],
   ["picker", "color picker", "drop"],
   ["bank", "color bank", "swatches"],
-  ["order", "order of operations", "steps"]
+  ["order", "order of operations", "steps"],
+  ["goals", "goals", "flag"],
+  ["fitness", "fitness", "walk"],
+  ["grids", "grids", "grids"]
 ];
 /* MENU_TOP = how many grid squares down from the top the first square sits;
-   MENU_EVERY = a square every this many rows (2 = one empty square between). */
-const MENU_TOP = 3;
-const MENU_EVERY = 2;
+   MENU_EVERY = a square every this many rows (1 = stacked, 2 = one empty square between). */
+const MENU_TOP = 1;
+const MENU_EVERY = 1;
 
 /* the little drawings: 15 x 15, one thin line */
 const MENU_ICONS = {
@@ -40,7 +43,10 @@ const MENU_ICONS = {
   book: `<path d="M7.5 4.5c-1.5-1-3.5-1-5-.5v7.5c1.5-.5 3.5-.5 5 .5 1.5-1 3.5-1 5-.5V4c-1.5-.5-3.5-.5-5 .5zM7.5 4.5V12"/>`,
   drop: `<path d="M7.5 2.5S4 6.5 4 9a3.5 3.5 0 0 0 7 0c0-2.5-3.5-6.5-3.5-6.5z"/>`,
   swatches: `<rect x="3" y="3" width="4" height="4" fill="currentColor"/><rect x="8" y="3" width="4" height="4"/><rect x="3" y="8" width="4" height="4"/><rect x="8" y="8" width="4" height="4" fill="currentColor"/>`,
-  steps: `<path d="M3 11.5h3v-3h3v-3h3v-3"/>`
+  steps: `<path d="M3 11.5h3v-3h3v-3h3v-3"/>`,
+  flag: `<path d="M4 13V2.5M4 3h7.5l-1.5 2.5 1.5 2.5H4"/>`,
+  walk: `<circle cx="8" cy="3" r="1.2"/><path d="M7.5 5.5 6 9l2 1.5L7 13.5M7.5 5.5l2 2.5 2 .5M6.5 7l-2 1.5M6 9l-2 4"/>`,
+  grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
 };
 
 /* THE CURSOR: gray plus signs falling from the mouse. false = off. */
@@ -86,7 +92,7 @@ function renderHeader() {
   // one grid square per page; the name shows next to it on hover
   const items = MENU.map(([k, label, icon]) => `<a class="menu-sq" href="#${k}" data-page="${k}" aria-label="${label}" data-name="${label}">`
     + `<svg viewBox="0 0 15 15" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">${MENU_ICONS[icon] || ""}</svg></a>`).join("");
-  header.innerHTML = `<div class="name-bar"><a href="#home">${SITE_NAME}</a></div><nav class="menu">${items}</nav>`;
+  header.innerHTML = `<nav class="menu" aria-label="${SITE_NAME}">${items}</nav>`;
   const nav = header.querySelector("nav.menu");
   nav.style.setProperty("--g", GRID_SIZE + "px");
   nav.style.setProperty("--menu-top", MENU_TOP);
@@ -95,9 +101,39 @@ function renderHeader() {
   window.addEventListener("hashchange", markMenu);
 }
 
-/* where the next free square in the menu column is (star.js puts the star there) */
+/* where square n of the menu column is (star.js puts the star there).
+   On a phone the column sits against the left edge. */
 function menuSlot(n) {
-  return { left: GRID_SIZE, top: (MENU_TOP + n * MENU_EVERY) * GRID_SIZE };
+  const left = window.innerWidth < 760 ? 0 : GRID_SIZE;
+  return { left, top: (MENU_TOP + n * MENU_EVERY) * GRID_SIZE };
+}
+
+/* ---------- THE GRID IS THE PAPER ----------
+   The grid moves with the page, like grid paper, so everything on it stays in
+   its squares. When you stop scrolling, the page settles onto the nearest grid
+   line, so the menu squares (which stay put) line up with the paper again. */
+function startSnap() {
+  const G = GRID_SIZE;
+  // make the page's length a whole number of squares, so the bottom settles too
+  const pad = document.createElement("div");
+  pad.className = "grid-pad"; pad.setAttribute("aria-hidden", "true");
+  document.body.appendChild(pad);
+  const fit = () => {
+    pad.style.height = "0px";
+    const room = document.documentElement.scrollHeight - window.innerHeight;
+    pad.style.height = room > 0 ? ((G - room % G) % G) + "px" : "0px";
+  };
+  new ResizeObserver(() => requestAnimationFrame(fit)).observe(document.body);
+  window.addEventListener("resize", fit);
+  let t = null, touching = false;
+  const settle = () => {
+    if (touching) return;
+    const y = window.scrollY, want = Math.round(y / G) * G;
+    if (Math.abs(want - y) > 0.5) window.scrollTo({ top: want, behavior: "smooth" });
+  };
+  window.addEventListener("touchstart", () => { touching = true; }, { passive: true });
+  window.addEventListener("touchend", () => { touching = false; clearTimeout(t); t = setTimeout(settle, 180); }, { passive: true });
+  window.addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(settle, 160); }, { passive: true });
 }
 
 // underline the page you're on
@@ -124,7 +160,7 @@ function startGrid() {
   layer.style.setProperty("--grid", GRID_SIZE + "px");
   document.body.appendChild(layer);
   let timer = null, raf = null;
-  const BUSY = "a, button, input, textarea, select, label, canvas, img, pre, summary, [contenteditable], .rm-tile, .rm-panel, #lightbox, .rm-cpop";
+  const BUSY = "a, button, input, textarea, select, label, canvas, img, pre, summary, [contenteditable], .rm-tile, .rm-panel, #lightbox, .rm-cpop, .g-board, .rm-spread";
   document.addEventListener("click", (e) => {
     if (e.target.closest && e.target.closest(BUSY)) return;
     if (window.getSelection && String(window.getSelection())) return;      // selecting text isn't a click on the white
@@ -248,5 +284,6 @@ document.addEventListener("DOMContentLoaded", () => {
   renderHeader();
   buildLightbox();
   startGrid();
+  startSnap();
   if (PLUS_CURSOR) startPlusCursor();
 });

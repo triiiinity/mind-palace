@@ -268,7 +268,8 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["bin", "your list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"]];
+  const PAGE_LIST = [["home", "home"], ["bin", "your list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
   const MOVED = { pure: "images", nature: "images", artists: "images", collection: "images", obliterate: "picker", progress: "order", notes: "home",
@@ -284,9 +285,11 @@
     <nav class="rm-trail" id="rm-trail" aria-label="next step"></nav>
     <aside class="rm-panel" id="rm-panel" hidden></aside>`;
 
+  const TRAIL_ON = false;    // the "next:" line at the bottom of each page, put away
   function drawTrail(page) {
     const t = $("rm-trail"), k = TRAIL.indexOf(page);
     if (!t) return;
+    if (!TRAIL_ON) { t.innerHTML = ""; return; }
     if (k < 0 || page === "bank") { t.innerHTML = ""; return; }
     const prev = TRAIL[k - 1], next = TRAIL[k + 1];
     t.innerHTML = `<span class="rm-trailsteps">${TRAIL.map((p, i) => `<a href="#${p}" class="${i < k ? "past" : i === k ? "here" : ""}" title="${esc(LABEL[p])}"></a>`).join("")}</span>`
@@ -324,7 +327,8 @@
     root.dataset.page = page;
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
-    else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin })[page]();
+    else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
+            goals: showGoals, fitness: showFitness, grids: showGrids })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -335,7 +339,7 @@
   /* ---------- the typing bar (with name suggestions) ---------- */
 
   function typingBar(box, { placeholder, onPick, suggest = true }) {
-    box.innerHTML = `<form class="rm-bigbar" autocomplete="off">
+    box.innerHTML = `<form class="rm-bigbar g-bar" autocomplete="off">
         <input type="text" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">
         <button type="submit" class="rm-btn">add</button>
         <ul class="rm-suggest" hidden></ul>
@@ -800,8 +804,8 @@
 
   // the add bar on all three pages
   function wordBar(box, onAdd, extra = "") {
-    box.innerHTML = `<form class="rm-bigbar" autocomplete="off">
-        <input id="rm-wlabel" placeholder="add a word: the grid, gray, jellyfish, alaska…">
+    box.innerHTML = `<form class="rm-bigbar g-bar" autocomplete="off">
+        <input id="rm-wlabel" placeholder="add something" aria-label="add something">
         <button type="submit" class="rm-btn">add</button>
       </form>${extra}<span class="rm-status rm-wsaid"></span>`;
     const input = box.querySelector("input");
@@ -816,7 +820,7 @@
       input.value = "";
       input.focus();
     });
-    input.focus();
+    if (window.innerWidth >= 760) input.focus();
     return input;
   }
   let goTo = null;            // a word to select when the web opens
@@ -873,11 +877,10 @@
     const order = store.get("binOrder", "new");
     v.innerHTML = `
       <div class="rm-webtop" id="rm-bbar"></div>
-      <div class="rm-filters">
-        <span>order <select id="rm-border"><option value="new">newest first</option><option value="az">a to z</option><option value="group">by group</option></select></span>
-        <span class="rm-why">${palace.words.length} words</span>
+      <div class="g-row">
+        <select id="rm-border" aria-label="order"><option value="new">newest first</option><option value="az">a to z</option><option value="group">by group</option></select>
+        <span class="rm-why">${palace.words.length}</span>
       </div>
-      <p class="rm-why">everything that could ever inspire you: one word is enough (the grid, moss, alaska, audrey hepburn). each word opens on wikipedia; hover to see it.</p>
       <div class="rm-bin" id="rm-bin"></div>
       <div class="rm-prompts" id="rm-prompts"></div>`;
     wordBar($("rm-bbar"), (t) => { const a = addWords(t); showBin(); return a; });
@@ -1503,7 +1506,7 @@
   function drawRecent(flash) {
     const box = $("rm-recent");
     if (!box) return;
-    const last = colors.slice(-24).reverse();
+    const last = colors.slice(-48).reverse();
     box.innerHTML = last.map((c) => swatchHTML(c)).join("") || `<span class="rm-why">nothing picked yet</span>`;
     if (flash) { const first = box.querySelector(".rm-swatch"); if (first) first.classList.add("new"); }
     box.querySelectorAll(".rm-swatch").forEach((b) => b.addEventListener("click", () => copyHex(colors.find((c) => c.id === b.dataset.id).hex, b)));
@@ -1762,7 +1765,8 @@
   }
 
   function exportData() {
-    return { room: 4, exported: new Date().toISOString(), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books };
+    return { room: 4, exported: new Date().toISOString(), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
+      fit, grids: pieces };
   }
 
   function exportAll() {
@@ -1790,6 +1794,8 @@
     books = merge(books, d.books, "id");
     lists = fresh && d.lists ? d.lists : merge(lists, d.lists, "id");
     goals = merge(goals, d.goals, "id");
+    if (d.grids) { pieces = merge(pieces, d.grids, "id"); store.set("grids", pieces); }
+    if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
     if (d.share) {
       share.posts = merge(share.posts, d.share.posts, "id");
@@ -1949,7 +1955,7 @@
     const have = new Set(palace.words.map((w) => plain(w.label)));
     const left = shuffle((R.INSPIRATION_PROMPTS || []).filter((t) => !have.has(plain(t)))).slice(0, 40);
     if (!left.length) { box.innerHTML = ""; return; }
-    box.innerHTML = `<h4>need a start? click to add</h4><p class="rm-chips">${left.map((t) => `<button type="button" data-add="${esc(t)}">+ ${esc(t)}</button>`).join("")}</p>`;
+    box.innerHTML = `<div class="g-row rm-why">need a start?</div><div class="g-cells">${left.slice(0, 24).map((t) => `<button type="button" data-add="${esc(t)}" title="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>`;
     box.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => { addWords(b.dataset.add); saveAll(); after(); }));
   }
 
@@ -2187,26 +2193,22 @@
     const words = palace.words.slice().reverse();
     const saved = collection.filter((w) => w.img || w.thumb).slice().reverse();
     v.innerHTML = `
-      <div class="rm-center">
-        <div id="rm-imgbar"></div>
-        <p class="rm-why">an artist from any time, a place, a thing. it joins <a href="#bin">your list</a>, and the feed fills with real art and real photographs of it: museum collections (made ${CUT} or earlier) and credited photographs, never AI.</p>
-      </div>
-      <div class="rm-imgwords" id="rm-imgwords">${words.map((w) => `<button type="button" data-w="${esc(w.id)}" class="${imgOff.has(w.id) ? "" : "on"}${w.type === "artists" ? " artist" : ""}">${esc(w.label)}</button>`).join("") || `<span class="rm-why">your inspiration list is empty: type a word above.</span>`}</div>
-      <div class="rm-filters">
-        <span class="rm-states"><button type="button" data-view="feed" class="${imgView === "feed" ? "on" : ""}">feed</button><button type="button" data-view="saved" class="${imgView === "saved" ? "on" : ""}">saved${saved.length ? ` (${saved.length})` : ""}</button></span>
-        ${imgView === "feed" ? `<button type="button" id="rm-ishuffle">shuffle</button><button type="button" class="rm-why" id="rm-iall">all on</button><button type="button" class="rm-why" id="rm-inone">all off</button><span class="rm-status" id="rm-ist">looking…</span>`
-          : `<form id="rm-realadd" class="rm-row"><input name="src" placeholder="found a real one somewhere else? paste its image link" size="38" required><input name="title" placeholder="what is it" size="14"><button type="submit">+ save</button></form>`}
+      <div id="rm-imgbar" class="g-barbox"></div>
+      <div class="g-row">
+        <span class="g-tabs"><button type="button" data-view="feed" class="${imgView === "feed" ? "on" : ""}">feed</button><button type="button" data-view="saved" class="${imgView === "saved" ? "on" : ""}">saved${saved.length ? ` ${saved.length}` : ""}</button></span>
+        ${imgView === "feed" ? `<button type="button" id="rm-ishuffle">shuffle</button><span class="rm-status" id="rm-ist">looking…</span>`
+          : `<form id="rm-realadd" class="rm-row"><input name="src" placeholder="paste an image link" required><input name="title" placeholder="what is it"><button type="submit">+ save</button></form>`}
       </div>
       <div class="rm-grid four" id="rm-igrid">${imgView === "saved" ? (saved.map(tileHTML).join("") || `<p class="rm-empty">nothing saved yet: press + on any picture in the feed.</p>`) : `<div class="rm-loading">${"<i></i>".repeat(8)}</div>`}</div>`;
 
-    const input = typingBar($("rm-imgbar"), { placeholder: "search: agnes martin, alaska, tarot cards…", onPick: (name, item) => {
+    const input = typingBar($("rm-imgbar"), { placeholder: "search", onPick: (name, item) => {
       let w = palace.words.find((x) => plain(x.label) === plain(name));
       if (!w) [w] = addWords(name);
       if (w && item && ARTISTY.test(item.desc)) { w.type = "artists"; placeWord(palace, w); addArtist(name); }
       if (w) { imgOff.delete(w.id); store.set("imgOff", [...imgOff]); imgFirst = w.id; }
       imgView = "feed"; saveAll(); showImages();
     } });
-    input.focus();
+    if (window.innerWidth >= 760) input.focus();
     v.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { imgView = b.dataset.view; showImages(); }));
     v.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.w;
@@ -2226,8 +2228,6 @@
       return;
     }
     $("rm-ishuffle").addEventListener("click", () => { palace.words.forEach((w) => store.set("c:nat:" + plain(w.label), null)); imgFirst = ""; showImages(); });
-    $("rm-iall").addEventListener("click", () => { imgOff.clear(); store.set("imgOff", []); showImages(); });
-    $("rm-inone").addEventListener("click", () => { palace.words.forEach((w) => imgOff.add(w.id)); store.set("imgOff", [...imgOff]); showImages(); });
 
     // up to 14 words at a time (shuffle for others); the word you just added goes first
     let on = shuffle(palace.words.filter((w) => !imgOff.has(w.id)));
@@ -2236,15 +2236,30 @@
     on = on.slice(0, 14);
     const grid = $("rm-igrid");
     if (!on.length) { grid.innerHTML = `<p class="rm-empty">switch on a word above, or type a new one.</p>`; $("rm-ist").textContent = ""; return; }
-    const lists = await Promise.all(on.map((w) => picturesFor(w).catch(() => [])));
-    if (!$("rm-igrid") || root.dataset.page !== "images") return;
-    // the new word's pictures come first, then everything mixed, a few of each at a time
-    const mixed = first ? shuffle(lists[0]).slice(0, 12) : [];
-    const pools = lists.slice(first ? 1 : 0).map((l) => shuffle(l)).concat(first ? [shuffle(lists[0]).slice(12)] : []);
-    while (pools.some((p) => p.length) && mixed.length < 96) pools.forEach((p) => { if (p.length) mixed.push(p.pop()); });
-    grid.innerHTML = mixed.length ? mixed.map(tileHTML).join("") : `<p class="rm-empty">nothing came back for these words. try another, or check your connection.</p>`;
-    wireTiles(grid, mixed);
-    $("rm-ist").textContent = `${mixed.length} pictures from ${on.length} word${on.length === 1 ? "" : "s"}` + (on.length < palace.words.filter((w) => !imgOff.has(w.id)).length ? " (shuffle for others)" : "");
+    // pictures show up as each word comes back (instead of waiting for the slowest one):
+    // a few from each word as it arrives, then the rest mixed in at the end
+    const shown = [], seen = new Set(), stay = () => $("rm-igrid") === grid && root.dataset.page === "images";
+    const put = (items) => {
+      items = items.filter((w) => !seen.has(w.id) && shown.length < 96);
+      if (!items.length || !stay()) return;
+      if (!shown.length) grid.innerHTML = "";
+      items.forEach((w) => { seen.add(w.id); shown.push(w); });
+      const tmp = document.createElement("div");
+      tmp.innerHTML = items.map(tileHTML).join("");
+      wireTiles(tmp, items);
+      grid.append(...tmp.children);
+      $("rm-ist").textContent = `${shown.length} pictures`;
+    };
+    const lists = await Promise.all(on.map((w, i) => picturesFor(w).catch(() => []).then((l) => {
+      l = shuffle(l); put(l.slice(0, w === first ? 12 : 4)); return l;
+    })));
+    if (!stay()) return;
+    const pools = lists.map((l) => l.filter((w) => !seen.has(w.id)));
+    const rest = [];
+    while (pools.some((p) => p.length) && shown.length + rest.length < 96) pools.forEach((p) => { if (p.length) rest.push(p.pop()); });
+    put(rest);
+    if (!shown.length && $("rm-ist")) $("rm-ist").textContent = "";
+    if (!shown.length) grid.innerHTML = `<p class="rm-empty">nothing came back for these words. try another, or check your connection.</p>`;
   }
 
   /* ============================================================
@@ -2395,6 +2410,7 @@
     const b = books.find((x) => x.id === id);
     if (!b) { v.innerHTML = `<p class="rm-empty">that book isn't on your shelf. <a href="#library">back to the library</a></p>`; return; }
     const opts = store.get("readOpts", { cover: true, single: false, zoom: 1 });
+    opts.zoom = Math.min(5, Math.max(1, opts.zoom || 1));
     v.innerHTML = `
       <div class="rm-reader">
         <div class="rm-rtop">
@@ -2406,7 +2422,7 @@
             <button type="button" id="rm-rnext" aria-label="forward">›</button>
             <button type="button" id="rm-rsingle" class="${opts.single ? "on" : ""}">one page</button>
             <button type="button" id="rm-rcover" class="${opts.cover ? "on" : ""}" title="the first page sits alone, like a cover, so pages pair up the way the book was printed">cover alone</button>
-            <button type="button" data-z="-1">−</button><button type="button" data-z="1">+</button>
+            <button type="button" data-z="-1" aria-label="zoom out">−</button><button type="button" data-z="0" id="rm-rfit">fit</button><button type="button" data-z="1" aria-label="zoom in">+</button>
           </span>
         </div>
         <div class="rm-spread" id="rm-spread"><p class="rm-status">opening…</p></div>
@@ -2442,7 +2458,7 @@
       tasks = [];
       box.className = "rm-spread n" + pages.length + (opts.cover && pages[0] === 1 && pages.length === 1 && !opts.single && !narrow() ? " cover" : "");
       box.innerHTML = pages.map((n) => `<figure class="rm-pg" data-n="${n}"><canvas></canvas><figcaption>${n}</figcaption></figure>`).join("");
-      const availH = Math.max(320, window.innerHeight - box.getBoundingClientRect().top - 70);
+      const availH = Math.max(280, window.innerHeight - Math.max(0, box.getBoundingClientRect().top) - 84);
       const availW = (box.clientWidth - 2 * (pages.length - 1)) / (opts.cover && pages.length === 1 && !opts.single && !narrow() ? 2 : pages.length);
       const dpr = Math.min(2.5, window.devicePixelRatio || 1);
       await Promise.all(pages.map(async (n, i) => {
@@ -2475,11 +2491,69 @@
     $("rm-rbar").addEventListener("change", (e) => go(+e.target.value));
     $("rm-rsingle").addEventListener("click", (e) => { opts.single = !opts.single; e.target.classList.toggle("on", opts.single); store.set("readOpts", opts); draw(); });
     $("rm-rcover").addEventListener("click", (e) => { opts.cover = !opts.cover; e.target.classList.toggle("on", opts.cover); store.set("readOpts", opts); draw(); });
+    // zoom: − fit +, ctrl + scroll (or pinch on a trackpad), two fingers on a phone.
+    // Zoomed in, drag the page to look around. "fit" = the whole page fits on the screen.
+    const spread = $("rm-spread");
+    let zt = null;
+    const zoomTo = (z, cx, cy) => {
+      z = Math.min(5, Math.max(1, z));
+      if (Math.abs(z - opts.zoom) < 0.001) return;
+      // keep the spot under your finger / mouse where it is
+      const r = spread.getBoundingClientRect();
+      const px = cx == null ? r.width / 2 : cx - r.left, py = cy == null ? r.height / 2 : cy - r.top;
+      const fx = (spread.scrollLeft + px) / opts.zoom, fy = (spread.scrollTop + py) / opts.zoom;
+      const old = opts.zoom;
+      opts.zoom = z; store.set("readOpts", opts);
+      spread.querySelectorAll("canvas").forEach((cv) => {      // stretch now, redraw sharp in a moment
+        cv.style.width = parseFloat(cv.style.width) * z / old + "px"; cv.style.height = parseFloat(cv.style.height) * z / old + "px";
+      });
+      spread.classList.toggle("zoomed", z > 1.01);
+      spread.scrollLeft = fx * z - px; spread.scrollTop = fy * z - py;
+      clearTimeout(zt); zt = setTimeout(() => { const sl = spread.scrollLeft, st = spread.scrollTop; draw().then(() => { spread.scrollLeft = sl; spread.scrollTop = st; }); }, 250);
+    };
     v.querySelectorAll(".rm-rctl [data-z]").forEach((btn) => btn.addEventListener("click", () => {
-      opts.zoom = Math.min(3, Math.max(0.5, opts.zoom * (+btn.dataset.z > 0 ? 1.2 : 1 / 1.2))); store.set("readOpts", opts); draw();
+      const d = +btn.dataset.z;
+      if (!d) { opts.zoom = 1; store.set("readOpts", opts); spread.classList.remove("zoomed"); draw(); return; }
+      zoomTo(opts.zoom * (d > 0 ? 1.25 : 0.8));
     }));
-    // click the left page to go back, the right page to go forward
+    spread.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey) return;                       // plain scrolling still scrolls
+      e.preventDefault();
+      zoomTo(opts.zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+    }, { passive: false });
+    // fingers and mouse: two fingers pinch, one finger / mouse drags when zoomed in
+    const pts = new Map();
+    let pinch = null, drag = null, moved = false;
+    spread.addEventListener("pointerdown", (e) => {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      moved = false;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: opts.zoom };
+      } else if (opts.zoom > 1.01) {
+        drag = { x: e.clientX, y: e.clientY, sl: spread.scrollLeft, st: spread.scrollTop };
+        spread.setPointerCapture(e.pointerId);
+      }
+    });
+    spread.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        zoomTo(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        moved = true;
+      } else if (drag) {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+        spread.scrollLeft = drag.sl - dx; spread.scrollTop = drag.st - dy;
+      }
+    });
+    const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+    spread.addEventListener("pointerup", up); spread.addEventListener("pointercancel", up);
+    spread.classList.toggle("zoomed", opts.zoom > 1.01);
+    // click the left page to go back, the right page to go forward (only when the page fits)
     $("rm-spread").addEventListener("click", (e) => {
+      if (moved || opts.zoom > 1.01) return;
       const fig = e.target.closest(".rm-pg");
       if (!fig) return;
       const r = fig.getBoundingClientRect();
@@ -2510,18 +2584,28 @@
     const v = $("rm-view");
     const all = collection.filter((w) => w.img || w.thumb).slice().reverse().concat(share.artist ? myWorkAsItems() : []);
     v.innerHTML = `
-      <p class="rm-intro">pick colors from anything you saved. click on the picture to pick; every color goes to the <a href="#bank">color bank</a>.</p>
-      <div class="rm-filters"><input id="rm-pfind" placeholder="search for something specific (moss, blue, munch…)" size="40"><span class="rm-why" id="rm-pcount"></span></div>
+      <div class="g-row rm-pfilter">
+        <input id="rm-pfind" placeholder="search" aria-label="search your saved pictures">
+        <span class="rm-hues" id="rm-hues">${HUES.map(([k, label, c]) => `<button type="button" data-hue="${k}" class="${pickHue === k ? "on" : ""}" style="--c:${c}" title="${label}" aria-label="${label}"></button>`).join("")}</span>
+        <span class="rm-why" id="rm-pcount"></span>
+      </div>
       <div class="rm-pickwrap">
         <div class="rm-stage" id="rm-pstage"></div>
         <div class="rm-minis open" id="rm-pminis"></div>
       </div>
-      <div class="rm-picked"><h4>picked <a href="#bank" class="rm-why">the color bank →</a></h4><div class="rm-swatches" id="rm-recent"></div></div>
+      <div class="rm-picked"><div class="g-row"><a href="#bank">color bank →</a></div><div class="rm-swatches" id="rm-recent"></div></div>
       <div class="rm-loupe" id="rm-loupe" hidden></div>`;
     const stage = $("rm-pstage"), minis = $("rm-pminis");
-    const draw = (q) => {
-      const list = all.filter((w) => !q || plain([w.title, w.artist, (w.tags || []).join(" "), w.tag].join(" ")).includes(plain(q)));
-      $("rm-pcount").textContent = `${list.length} pictures`;
+    let q = "", shownKey = "";
+    const draw = () => {
+      let list = all.filter((w) => !q || plain([w.title, w.artist, (w.tags || []).join(" "), w.tag].join(" ")).includes(plain(q)));
+      // a color square is on: only pictures with a good amount of that color, the most of it first
+      if (pickHue) list = list.filter((w) => (imgHues[w.id] || {})[pickHue] >= 0.08).sort((a, b) => imgHues[b.id][pickHue] - imgHues[a.id][pickHue]);
+      const key = list.map((w) => w.id).join(",");
+      const todo = all.filter((w) => !(w.id in imgHues)).length;
+      $("rm-pcount").textContent = `${list.length}` + (pickHue && todo ? ` · sorting ${todo} more…` : "");
+      if (key === shownKey) return;
+      shownKey = key;
       minis.innerHTML = list.map((w, i) => `<button type="button" data-i="${i}" title="${esc(w.title || "")}"><img src="${esc(w.thumb || w.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("");
       minis.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
         minis.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
@@ -2530,9 +2614,73 @@
       if (list.length) minis.querySelector("button").click();
       else stage.innerHTML = `<p class="rm-empty">${all.length ? "nothing matches." : "nothing saved yet: press + on pictures in images."}</p>`;
     };
-    $("rm-pfind").addEventListener("input", (e) => draw(e.target.value));
-    draw("");
+    $("rm-pfind").addEventListener("input", (e) => { q = e.target.value; draw(); });
+    v.querySelectorAll("[data-hue]").forEach((b) => b.addEventListener("click", () => {
+      pickHue = pickHue === b.dataset.hue ? "" : b.dataset.hue; store.set("pickHue", pickHue);
+      v.querySelectorAll("[data-hue]").forEach((x) => x.classList.toggle("on", x.dataset.hue === pickHue));
+      draw();
+    }));
+    draw();
     drawRecent();
+    // look at the colors of every saved picture once (a few at a time, in the background)
+    sortByColor(all, () => { if (root.dataset.page === "picker" && pickHue) draw(); else if ($("rm-pcount")) draw(); });
+  }
+
+  /* SORT BY COLOR: how much of each color is in each saved picture. Worked out
+     once per picture (a tiny copy, 40 x 40) and kept, so it's quick next time. */
+  const HUES = [["red", "red", "#c8372d"], ["orange", "orange", "#e07b2a"], ["yellow", "yellow", "#e8c43a"], ["green", "green", "#4f8a3c"],
+    ["blue", "blue", "#2f5fb3"], ["purple", "purple", "#6d4a9b"], ["pink", "pink", "#e58fb0"], ["brown", "brown", "#7a5232"],
+    ["light", "white / light", "#f3f1ea"], ["gray", "gray", "#8d8d8d"], ["dark", "black / dark", "#1e1e1e"]];
+  let imgHues = store.get("imgHues", {});
+  let pickHue = store.get("pickHue", "");
+  let hueRun = null;
+  function hueOf(r, g, b) {
+    const { h, s, l } = hexToHsl(toHex(r, g, b));
+    if (s < 0.14 || l < 0.08 || l > 0.94) return l > 0.75 ? "light" : l < 0.22 ? "dark" : "gray";
+    if (l < 0.42 && s < 0.65 && h >= 10 && h < 50) return "brown";
+    if (h < 12 || h >= 345) return "red";
+    if (h < 42) return l > 0.7 ? "pink" : "orange";
+    if (h < 68) return "yellow";
+    if (h < 165) return "green";
+    if (h < 255) return "blue";
+    if (h < 290) return "purple";
+    return "pink";
+  }
+  function hueMix(w) {
+    return new Promise((done) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer";
+      const t = setTimeout(() => done(null), 12000);
+      img.onload = () => {
+        clearTimeout(t);
+        try {
+          const N = 40, cv = document.createElement("canvas"); cv.width = cv.height = N;
+          const ctx = cv.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, N, N);
+          const d = ctx.getImageData(0, 0, N, N).data, out = {};
+          let seen = 0;
+          for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; seen++; const k = hueOf(d[i], d[i + 1], d[i + 2]); out[k] = (out[k] || 0) + 1; }
+          Object.keys(out).forEach((k) => { out[k] = Math.round(out[k] / Math.max(1, seen) * 100) / 100; });
+          done(out);
+        } catch (e) { done({}); }       // the museum doesn't let browsers read its colors
+      };
+      img.onerror = () => { clearTimeout(t); done({}); };
+      img.src = w.thumb || w.img;
+    });
+  }
+  function sortByColor(list, onSome) {
+    const todo = list.filter((w) => !(w.id in imgHues));
+    if (!todo.length || hueRun) return;
+    hueRun = true;
+    let i = 0, since = 0;
+    const worker = async () => {
+      while (i < todo.length) {
+        const w = todo[i++];
+        imgHues[w.id] = (await hueMix(w)) || {};
+        if (++since >= 6) { since = 0; store.set("imgHues", imgHues); onSome(); }
+      }
+    };
+    Promise.all([worker(), worker(), worker(), worker()]).then(() => { hueRun = null; store.set("imgHues", imgHues); onSome(); });
   }
 
   /* ============================================================
@@ -2542,16 +2690,18 @@
 
   function showBank() {
     const v = $("rm-view");
-    const sorted = shuffle(colors);   // no rainbow order: colors land next to colors they wouldn't otherwise meet
+    // shuffled (colors land next to colors they wouldn't otherwise meet), or organized by hue
+    const sorted = bankOrder === "hue" ? byHue(colors) : shuffle(colors);
     v.innerHTML = `
-      <div class="rm-banktop"><span class="rm-why">${colors.length} colors</span><button type="button" id="rm-roll" class="rm-dice" title="roll: move every color somewhere new">⚄ roll</button><button type="button" id="rm-move">move the colors around →</button></div>
+      <div class="rm-banktop g-row"><span class="rm-why">${colors.length}</span><button type="button" id="rm-roll" class="rm-dice" title="roll: move every color somewhere new">⚄ roll</button><button type="button" id="rm-hue" class="${bankOrder === "hue" ? "on" : ""}">by hue</button><button type="button" id="rm-move">move the colors around →</button></div>
       ${sorted.length
         ? `<div class="rm-bank" id="rm-bank">${sorted.map((c) => `<button type="button" data-id="${c.id}" data-hex="${esc(c.hex)}" style="background:${esc(c.hex)}" aria-label="${esc(c.hex)}"></button>`).join("")}</div>`
         : `<p class="rm-empty">the bank is empty. pick colors in the <a href="#picker">color picker</a>.</p>`}
       <div class="rm-hexchip" id="rm-hexchip" hidden></div>
       <div class="rm-pop" id="rm-pop" hidden></div>`;
     $("rm-move").addEventListener("click", openMachine);
-    $("rm-roll").addEventListener("click", rollBank);
+    $("rm-roll").addEventListener("click", () => { bankOrder = "roll"; store.set("bankOrder", bankOrder); $("rm-hue").classList.remove("on"); rollBank(); });
+    $("rm-hue").addEventListener("click", () => { bankOrder = bankOrder === "hue" ? "roll" : "hue"; store.set("bankOrder", bankOrder); $("rm-hue").classList.toggle("on", bankOrder === "hue"); if (bankOrder === "hue") sortBank(); else rollBank(); });
     placeBank();
     const chip = $("rm-hexchip"), pop = $("rm-pop");
     v.querySelectorAll("#rm-bank button").forEach((b) => {
@@ -2576,10 +2726,36 @@
     });
   }
 
+  let bankOrder = store.get("bankOrder", "roll");
+  // grays at the end, everything else around the color wheel, light to dark inside each hue
+  const byHue = (list) => list.slice().sort((a, b) => { const A = hexToHsl(a.hex), B = hexToHsl(b.hex); return (A.s < 0.1) - (B.s < 0.1) || Math.round(A.h / 12) - Math.round(B.h / 12) || B.l - A.l; });
+  // every square slides to its place in hue order
+  function sortBank() {
+    const box = $("rm-bank");
+    if (!box) return;
+    const kids = [...box.children];
+    const before = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
+    const order = byHue(kids.map((k) => ({ hex: k.dataset.hex, k })));
+    order.forEach((o) => box.appendChild(o.k));
+    kids.forEach((k) => {
+      const a = before.get(k), b = k.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if (dx || dy) k.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 500 + Math.random() * 250, easing: "cubic-bezier(.2,.7,.2,1)" });
+    });
+  }
   // the bank sits right on the page's grid: one color per grid square. It stays where it
   // was (under the count + roll, right of the menu), nudged onto the nearest grid lines,
   // and holds still while the grid holds still. More colors than squares: it scrolls a whole row at a time.
   function placeBank() {
+    const box = $("rm-bank");
+    if (!box) return;
+    // the squares are in the page now, on the paper's own grid (see .rm-bank in grid.css)
+    if (!box.dataset.filled) {
+      box.dataset.filled = "1";
+      [...box.children].forEach((c, i) => c.style.setProperty("--d", Math.min(i * 6, 900) + "ms"));
+      setTimeout(() => box.classList.add("filled"), 1400);
+    }
+  }
+  function placeBankOld() {
     const box = $("rm-bank"), top = document.querySelector(".rm-banktop"), view = $("rm-view");
     if (!box || !top || !view) return;
     const G = typeof GRID_SIZE === "number" ? GRID_SIZE : 28;
@@ -3154,6 +3330,281 @@
     } catch (e) {
       draw(IG_HANDLES.map((h) => ({ handle: h, error: "not set up yet" })), "the follower counter works once the site is on Cloudflare with your instagram keys (INSTAGRAM-SETUP.md).");
     }
+  }
+
+
+  /* ============================================================
+     DAYS: your own days (not the world's clock), for the trackers
+     ============================================================ */
+  const dayOf = (d) => { const x = new Date(d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  const lastDays = (n) => Array.from({ length: n }, (_, i) => dayOf(Date.now() - (n - 1 - i) * 864e5));
+  const DAY_LETTER = ["s", "m", "t", "w", "t", "f", "s"];
+  const letterOf = (d) => DAY_LETTER[new Date(d + "T12:00").getDay()];
+  // how many day squares fit next to a name 7 squares wide (on a phone: a week)
+  function dayCount() {
+    const G = GRID_SIZE, w = $("rm-view").clientWidth;
+    return Math.max(7, Math.min(28, Math.floor(w / G) - 10));
+  }
+  // one row of a tracker: name, a square per day, how many
+  function trackRows(items, days, opts) {
+    const todayD = dayOf(Date.now());
+    const head = `<div class="g-track g-trackhead"><span class="g-name"></span>${days.map((d) => `<span class="g-day${d === todayD ? " today" : ""}" title="${d}">${letterOf(d)}</span>`).join("")}<span class="g-n"></span><span class="g-x"></span></div>`;
+    return head + items.map((it) => {
+      const got = days.filter((d) => it.days && it.days[d]).length;
+      return `<div class="g-track${it.done ? " done" : ""}" data-id="${it.id}">
+        <input class="g-name" value="${esc(it.name)}" aria-label="name" data-name="${it.id}">
+        ${days.map((d) => `<button type="button" class="g-day${it.days && it.days[d] ? " on" : ""}${d === todayD ? " today" : ""}" data-day="${d}" aria-label="${esc(it.name)} ${d}"></button>`).join("")}
+        <span class="g-n rm-why">${got}</span>
+        ${opts.done ? `<button type="button" class="g-x" data-done="${it.id}" title="${it.done ? "not done yet" : "done!"}">${it.done ? "↺" : "✓"}</button>` : ""}
+        <button type="button" class="g-x" data-del="${it.id}" aria-label="delete">×</button>
+      </div>`;
+    }).join("");
+  }
+  function wireTrack(box, items, save, redraw) {
+    box.style.setProperty("--days", box.querySelectorAll(".g-trackhead .g-day").length);
+    if (!box.querySelector(".g-track[data-id]")) box.style.setProperty("--days", 0);
+    box.querySelectorAll(".g-track[data-id]").forEach((row) => {
+      const it = items.find((x) => x.id === row.dataset.id);
+      row.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => {
+        it.days = it.days || {};
+        if (it.days[b.dataset.day]) delete it.days[b.dataset.day]; else it.days[b.dataset.day] = true;
+        b.classList.toggle("on", !!it.days[b.dataset.day]);
+        row.querySelector(".g-n").textContent = [...row.querySelectorAll("[data-day]")].filter((x) => x.classList.contains("on")).length;
+        save();
+      }));
+      row.querySelector("[data-name]").addEventListener("change", (e) => { it.name = e.target.value.trim() || it.name; save(); });
+      const dn = row.querySelector("[data-done]");
+      if (dn) dn.addEventListener("click", () => { it.done = !it.done; save(); redraw(); });
+      const del = row.querySelector("[data-del]");
+      del.addEventListener("click", () => { if (!confirmTwice(del, "×?")) return; items.splice(items.indexOf(it), 1); save(); redraw(); });
+    });
+  }
+  // the little add bar: white, on the grid, the same on every page
+  function addBar(box, placeholder, onAdd) {
+    box.innerHTML = `<form class="g-bar" autocomplete="off"><input placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"><button type="submit">add</button></form>`;
+    const input = box.querySelector("input");
+    box.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); const t = input.value.trim(); if (!t) return; input.value = ""; onAdd(t); });
+    return input;
+  }
+
+  /* ============================================================
+     GOALS: your goals, and a square for every day you worked on one
+     (the old progress tracker's goals are here too)
+     ============================================================ */
+  function showGoals() {
+    const v = $("rm-view");
+    const live = goals.filter((g) => !g.done), done = goals.filter((g) => g.done);
+    v.innerHTML = `<div id="rm-gbar"></div>
+      <div class="g-trackbox" id="rm-glive"></div>
+      ${done.length ? `<div class="g-row rm-why">done</div><div class="g-trackbox" id="rm-gdone"></div>` : ""}`;
+    const input = addBar($("rm-gbar"), "add a goal", (t) => { goals.push({ id: uid(), name: t, start: dayOf(Date.now()), end: "", days: {} }); saveAll(); showGoals(); });
+    if (window.innerWidth >= 760) input.focus();
+    const days = lastDays(dayCount());
+    $("rm-glive").innerHTML = live.length ? trackRows(live, days, { done: true }) : "";
+    wireTrack($("rm-glive"), goals, saveAll, showGoals);
+    if (done.length) { $("rm-gdone").innerHTML = trackRows(done, days, { done: true }); wireTrack($("rm-gdone"), goals, saveAll, showGoals); }
+  }
+
+  /* ============================================================
+     FITNESS: steps (each square is 1,000 steps), your own habits
+     with a square for every day, the month, and your plan.
+     Change the starting habits right on the page.
+     ============================================================ */
+  let fit = store.get("fit", null) || { target: 8000, habits: ["walk", "lower body", "stretch"].map((name) => ({ id: uid(), name, days: {} })), steps: {}, plan: "" };
+  const saveFit = () => { store.set("fit", fit); cloudSoon(); };
+  function showFitness() {
+    const v = $("rm-view"), G = GRID_SIZE, todayD = dayOf(Date.now());
+    const days = lastDays(dayCount());
+    const top = Math.max(fit.target, ...days.map((d) => fit.steps[d] || 0));
+    const rowsK = Math.min(20, Math.max(6, Math.ceil(top / 1000)));
+    const tk = Math.round(fit.target / 1000);
+    v.innerHTML = `
+      <div class="g-row g-fitday">
+        <span>steps today</span><input id="rm-fsteps" inputmode="numeric" value="${fit.steps[todayD] || ""}" placeholder="0" aria-label="steps today">
+        <span class="rm-why">goal</span><input id="rm-ftarget" inputmode="numeric" value="${fit.target}" aria-label="daily step goal">
+      </div>
+      <div class="g-steps" style="--rows:${rowsK}">
+        <span class="g-name rm-why">1 square = 1,000</span>
+        ${days.map((d) => { const k = Math.min(rowsK, Math.floor((fit.steps[d] || 0) / 1000)); return `<button type="button" class="g-stepcol${d === todayD ? " today" : ""}${(fit.steps[d] || 0) >= fit.target ? " hit" : ""}" data-d="${d}" title="${d}: ${(fit.steps[d] || 0).toLocaleString()} steps">${Array.from({ length: rowsK }, (_, r) => `<i class="${rowsK - r <= k ? "on" : ""}${rowsK - r === tk ? " goal" : ""}"></i>`).join("")}<b>${letterOf(d)}</b></button>`; }).join("")}
+      </div>
+      <div class="g-row rm-why">every day</div>
+      <div id="rm-fbar"></div>
+      <div class="g-trackbox" id="rm-fhab"></div>
+      <div class="g-row rm-why">${new Date().toLocaleDateString("en-US", { month: "long" }).toLowerCase()}</div>
+      <div class="g-month" id="rm-fmonth"></div>
+      <div class="g-row rm-why">the plan</div>
+      <textarea class="g-plan" id="rm-fplan" placeholder="paste your plan here">${esc(fit.plan || "")}</textarea>`;
+    const num = (x) => Math.max(0, parseInt(String(x).replace(/[^0-9]/g, ""), 10) || 0);
+    $("rm-fsteps").addEventListener("change", (e) => { const n = num(e.target.value); if (n) fit.steps[todayD] = n; else delete fit.steps[todayD]; saveFit(); showFitness(); });
+    $("rm-ftarget").addEventListener("change", (e) => { fit.target = num(e.target.value) || 8000; saveFit(); showFitness(); });
+    // a past day's steps: click its column
+    v.querySelectorAll(".g-stepcol").forEach((b) => b.addEventListener("click", () => {
+      const d = b.dataset.d, n = prompt(`steps on ${d}`, fit.steps[d] || "");
+      if (n === null) return;
+      const k = num(n); if (k) fit.steps[d] = k; else delete fit.steps[d];
+      saveFit(); showFitness();
+    }));
+    addBar($("rm-fbar"), "add a habit", (t) => { fit.habits.push({ id: uid(), name: t, days: {} }); saveFit(); showFitness(); });
+    $("rm-fhab").innerHTML = trackRows(fit.habits, days, {});
+    wireTrack($("rm-fhab"), fit.habits, () => { saveFit(); drawMonth(); }, showFitness);
+    $("rm-fplan").addEventListener("input", (e) => { fit.plan = e.target.value; saveFit(); });
+    // the month: each day gets darker with every habit done; a black corner = step goal
+    const drawMonth = () => {
+      const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+      const first = new Date(y, m, 1).getDay(), n = new Date(y, m + 1, 0).getDate();
+      const cells = DAY_LETTER.map((l) => `<span class="g-mh">${l}</span>`).concat(Array.from({ length: first }, () => `<span></span>`));
+      for (let i = 1; i <= n; i++) {
+        const d = dayOf(new Date(y, m, i));
+        const k = fit.habits.length ? fit.habits.filter((h) => h.days && h.days[d]).length / fit.habits.length : 0;
+        cells.push(`<span class="g-md${d === todayD ? " today" : ""}${(fit.steps[d] || 0) >= fit.target ? " hit" : ""}" style="--k:${k.toFixed(2)}" title="${d}">${i}</span>`);
+      }
+      $("rm-fmonth").innerHTML = cells.join("");
+    };
+    drawMonth();
+  }
+
+  /* ============================================================
+     GRIDS: plan a grid piece square by square.
+     The canvas (in inches), how many columns and rows, then tap a
+     square to fill it with the chalk you picked. Drag to fill a lot.
+     Everything saves by itself; "download" makes a picture of it.
+     CHALKS = your box of chalks, row by row, as they sit in the box.
+     ============================================================ */
+  const CHALKS = [["#f0f1f0", "#e8e98a", "#e7eaab", "#f1dd6d", "#ebe6ab", "#f1bb31", "#ecc95e", "#f7933a", "#f7d1b7", "#f37026", "#f5895a", "#c75946", "#f0a2a8", "#a25b58", "#cb7d84"], ["#f3b4cb", "#855774", "#b34971", "#cbbfd3", "#948dc0", "#2452a4", "#6380bf", "#c3d4e6", "#3a516f", "#2e82c4", "#2fa0b7", "#41aeba", "#4d5755", "#4b7372", "#16978b"], ["#37ba97", "#91d3c2", "#70c48d", "#a5d0a9", "#475149", "#66894c", "#abca90", "#4e5644", "#636c3f", "#8b9343", "#cd9f4e", "#e2c898", "#e4d9c4", "#bc8738", "#e29863"], ["#6d6963", "#736d5e", "#8e8977", "#945741", "#a95e3d", "#d1ad8f", "#544743", "#56453e", "#6b5043", "#b69c83", "#56585a", "#9c9d9c", "#59646f", "#919ca6", "#434544"]];
+  const chalkName = (hex) => { for (let r = 0; r < CHALKS.length; r++) { const c = CHALKS[r].indexOf(hex); if (c >= 0) return `row ${r + 1}, ${c + 1}`; } return hex; };
+  let pieces = store.get("grids", null) || [];
+  let gridState = store.get("gridState", { cur: "", color: CHALKS[2][6], tool: "square" });
+  const savePieces = () => { store.set("grids", pieces); store.set("gridState", gridState); cloudSoon(); };
+  const newPiece = (from) => ({ id: uid(), name: from ? from.name + " copy" : "grid " + (pieces.length + 1), wIn: from ? from.wIn : 35, hIn: from ? from.hIn : 35,
+    cols: from ? from.cols : 35, rows: from ? from.rows : 7, cells: from ? from.cells.slice() : Array(35 * 7).fill(""), updated: new Date().toISOString() });
+
+  function showGrids() {
+    const v = $("rm-view"), G = GRID_SIZE;
+    if (!pieces.length) { pieces.push(newPiece()); gridState.cur = pieces[0].id; savePieces(); }
+    let pc = pieces.find((x) => x.id === gridState.cur) || pieces[pieces.length - 1];
+    gridState.cur = pc.id;
+    const undo = [];
+    v.innerHTML = `
+      <div class="g-row g-gtop">
+        <select id="rm-gpick" aria-label="your grids">${pieces.map((x) => `<option value="${x.id}"${x.id === pc.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <input id="rm-gname" value="${esc(pc.name)}" aria-label="name">
+        <button type="button" id="rm-gnew">new</button><button type="button" id="rm-gcopy">copy</button><button type="button" id="rm-gpng">download</button><button type="button" id="rm-gdel" class="rm-why">delete</button>
+      </div>
+      <div class="g-row g-gsize">
+        <label><input id="rm-gw" inputmode="numeric" value="${pc.wIn}">″ wide</label>
+        <label><input id="rm-gh" inputmode="numeric" value="${pc.hIn}">″ tall</label>
+        <label><input id="rm-gc" inputmode="numeric" value="${pc.cols}"> across</label>
+        <label><input id="rm-gr" inputmode="numeric" value="${pc.rows}"> up</label>
+        <span class="rm-why" id="rm-gcell"></span>
+      </div>
+      <div class="g-gwork">
+        <div class="g-board" id="rm-gboard"></div>
+        <div class="g-tools">
+          <div class="g-row"><span class="g-tabs"><button type="button" data-tool="square">square</button><button type="button" data-tool="bucket">bucket</button><button type="button" data-tool="erase">erase</button></span><button type="button" id="rm-gundo">undo</button></div>
+          <div class="g-chalks" id="rm-gchalks">${CHALKS.map((row) => row.map((h) => `<button type="button" data-c="${h}" style="--c:${h}" title="chalk ${chalkName(h)}"></button>`).join("")).join("")}</div>
+          <div class="g-row"><label class="rm-why">another color <input type="color" id="rm-gcustom" value="${/^#/.test(gridState.color) ? gridState.color : "#000000"}"></label></div>
+          ${colors.length ? `<div class="g-row rm-why">from the color bank</div><div class="g-chalks" id="rm-gbank">${[...new Set(colors.slice(-45).map((c) => c.hex))].map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
+          <div class="g-row rm-why">used</div>
+          <div class="g-used" id="rm-gused"></div>
+        </div>
+      </div>`;
+    const board = $("rm-gboard");
+    const drawBoard = () => {
+      // the board is a whole number of grid squares wide, so it sits on the paper's grid
+      const avail = Math.min($("rm-view").clientWidth, window.innerWidth >= 1100 ? $("rm-view").clientWidth - 17 * G : 99999, 22 * G);
+      const W = Math.max(8, Math.floor(avail / G)) * G;
+      const H = Math.max(G, Math.round(W * pc.hIn / pc.wIn / G) * G);
+      board.style.width = W + 1 + "px"; board.style.height = H + 1 + "px";
+      board.style.gridTemplateColumns = `repeat(${pc.cols}, 1fr)`; board.style.gridTemplateRows = `repeat(${pc.rows}, 1fr)`;
+      board.innerHTML = pc.cells.map((c, i) => `<i data-i="${i}" style="${c ? "background:" + c : ""}"></i>`).join("");
+      $("rm-gcell").textContent = `each ${+(pc.wIn / pc.cols).toFixed(2)}″ × ${+(pc.hIn / pc.rows).toFixed(2)}″`;
+      drawUsed();
+    };
+    const drawUsed = () => {
+      const n = {};
+      pc.cells.forEach((c) => { if (c) n[c] = (n[c] || 0) + 1; });
+      const left = pc.cells.filter((c) => !c).length;
+      $("rm-gused").innerHTML = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([h, k]) => `<span><i style="background:${h}"></i>${k} <span class="rm-why">${chalkName(h)}</span></span>`).join("")
+        + `<span class="rm-why">${left ? left + " empty" : "all filled"}</span>`;
+    };
+    const markTools = () => {
+      v.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === gridState.tool));
+      v.querySelectorAll("[data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c === gridState.color && gridState.tool !== "erase"));
+    };
+    const touch = () => { pc.updated = new Date().toISOString(); savePieces(); drawUsed(); };
+    const paint = (i) => {
+      const c = gridState.tool === "erase" ? "" : gridState.color;
+      if (pc.cells[i] === c) return false;
+      pc.cells[i] = c;
+      const el = board.children[i]; if (el) el.style.background = c || "";
+      return true;
+    };
+    // bucket: every touching square of the same color
+    const flood = (i) => {
+      const from = pc.cells[i], to = gridState.color;
+      if (from === to) return;
+      const seen = new Set([i]), q = [i];
+      while (q.length) {
+        const k = q.pop(), r = Math.floor(k / pc.cols), c = k % pc.cols;
+        [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([rr, cc]) => {
+          if (rr < 0 || cc < 0 || rr >= pc.rows || cc >= pc.cols) return;
+          const j = rr * pc.cols + cc;
+          if (!seen.has(j) && pc.cells[j] === from) { seen.add(j); q.push(j); }
+        });
+      }
+      seen.forEach((j) => paint(j));
+    };
+    let down = false;
+    const cellAt = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.parentElement === board ? +el.dataset.i : -1; };
+    board.addEventListener("pointerdown", (e) => {
+      const i = cellAt(e); if (i < 0) return;
+      e.preventDefault();
+      undo.push(pc.cells.slice()); if (undo.length > 50) undo.shift();
+      if (gridState.tool === "bucket") { flood(i); touch(); return; }
+      down = true; paint(i);
+    });
+    board.addEventListener("pointermove", (e) => { if (!down) return; const i = cellAt(e); if (i >= 0) paint(i); });
+    const up = () => { if (down) { down = false; touch(); } };
+    window.addEventListener("pointerup", up); board.addEventListener("pointercancel", up);
+    $("rm-gundo").addEventListener("click", () => { if (!undo.length) return; pc.cells = undo.pop(); touch(); drawBoard(); });
+    v.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => { gridState.tool = b.dataset.tool; savePieces(); markTools(); }));
+    v.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => { gridState.color = b.dataset.c; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); }));
+    $("rm-gcustom").addEventListener("input", (e) => { gridState.color = e.target.value; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); });
+    // the canvas size and how many squares: the colors you already put in stay where they are
+    const resize = () => {
+      const num = (id, d) => Math.max(1, Math.min(200, parseFloat($(id).value) || d));
+      const cols = Math.round(num("rm-gc", pc.cols)), rows = Math.round(num("rm-gr", pc.rows));
+      const cells = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push(r < pc.rows && c < pc.cols ? pc.cells[r * pc.cols + c] : "");
+      undo.push(pc.cells.slice());
+      Object.assign(pc, { wIn: num("rm-gw", pc.wIn), hIn: num("rm-gh", pc.hIn), cols, rows, cells });
+      touch(); drawBoard();
+    };
+    ["rm-gw", "rm-gh", "rm-gc", "rm-gr"].forEach((id) => $(id).addEventListener("change", resize));
+    $("rm-gname").addEventListener("change", (e) => { pc.name = e.target.value.trim() || pc.name; touch(); showGrids(); });
+    $("rm-gpick").addEventListener("change", (e) => { gridState.cur = e.target.value; savePieces(); showGrids(); });
+    $("rm-gnew").addEventListener("click", () => { const p = newPiece(); pieces.push(p); gridState.cur = p.id; savePieces(); showGrids(); });
+    $("rm-gcopy").addEventListener("click", () => { const p = newPiece(pc); pieces.push(p); gridState.cur = p.id; savePieces(); showGrids(); });
+    const del = $("rm-gdel");
+    del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; pieces = pieces.filter((x) => x !== pc); gridState.cur = pieces.length ? pieces[pieces.length - 1].id : ""; savePieces(); showGrids(); });
+    // a picture of the piece: 40 pixels to an inch, thin gray lines between the squares
+    $("rm-gpng").addEventListener("click", () => {
+      const px = 40, W = Math.round(pc.wIn * px), H = Math.round(pc.hIn * px);
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+      const cw = W / pc.cols, ch = H / pc.rows;
+      pc.cells.forEach((c, i) => { if (!c) return; ctx.fillStyle = c; ctx.fillRect((i % pc.cols) * cw, Math.floor(i / pc.cols) * ch, cw + 0.5, ch + 0.5); });
+      ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 1;
+      for (let c = 0; c <= pc.cols; c++) { ctx.beginPath(); ctx.moveTo(Math.round(c * cw) + 0.5, 0); ctx.lineTo(Math.round(c * cw) + 0.5, H); ctx.stroke(); }
+      for (let r = 0; r <= pc.rows; r++) { ctx.beginPath(); ctx.moveTo(0, Math.round(r * ch) + 0.5); ctx.lineTo(W, Math.round(r * ch) + 0.5); ctx.stroke(); }
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/png"); a.download = (pc.name || "grid").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") + ".png";
+      a.click();
+    });
+    drawBoard(); markTools();
+    clearTimeout(showGrids.rt);
+    window.onresize = () => { if (root.dataset.page === "grids") { clearTimeout(showGrids.rt); showGrids.rt = setTimeout(drawBoard, 150); } };
   }
 
   gardenReady = true;

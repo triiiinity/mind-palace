@@ -55,3 +55,16 @@
 - [ ] improve each page so it's a tool that actually helps
 - [ ] order of operations needs work
 - [ ] backup / restore buttons lived on the profile: give them a new home if needed
+
+## dec 14 (later): grid paper
+- [x] no name at the top; menu starts at the top, stacked; empty square, then the star
+- [x] the grid moves with the page and the page settles on its lines; everything on the grid (grid.css), no clouds, no "next" line
+- [x] your list + images: small white "add something" / "search" bar, list in white cells
+- [x] images: no word cloud, pictures show up as each word comes back (faster)
+- [x] library: pages never cut off; − fit +, pinch, ctrl + scroll, drag
+- [x] color picker: sort saved pictures by color; picked colors one per square
+- [x] color bank: in the page, by hue
+- [x] new: goals, fitness, grids (chalk palette)
+- [ ] library: sticky notes on PDF pages + a "your notes" list
+- [ ] order of operations needs work
+- [ ] fitness: put the real plan in

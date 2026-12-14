@@ -1,14 +1,22 @@
 # + studio blog project
 
 A studio blog for artists: share what you're working on (pictures, words, now listening / watching / reading, colors, how an idea is growing), with a research room behind it in four steps of making something.
-The menu runs down the left column, one grid square per page, each with its own little drawing (hover for the name):
-home · your list · images · library · color picker · color bank · order of operations, then the star (today's horoscope).
+The menu runs down the left column, one grid square per page, stacked, each with its own little drawing (hover for the name).
+Under it: one empty square, then the star (today's horoscope).
 
 - **home** — just the grid and everything you've gathered floating in the middle
-- **your list** — your own list of words: artists, places, things
+- **your list** — your own list: artists, places, things
 - **images** — one search bar, one feed of real art + real photographs, built from your list
-- **library** — your PDFs, read two pages at a time
-- **color picker**, **color bank** (every color in its own grid square), **order of operations**
+- **library** — your PDFs; pinch, ctrl + scroll or − fit + to zoom, drag to look around
+- **color picker** — the color squares at the top show only your saved pictures with that color in them
+- **color bank** — every color in its own grid square; roll, or by hue
+- **order of operations** — lists
+- **goals** — your goals, a square for every day you worked on one
+- **fitness** — steps (a square = 1,000), your habits, the month, your plan
+- **grids** — plan a grid piece: the canvas in inches, how many across and up, tap squares to fill them with your chalks (CHALKS in room.js, in the order they sit in the box)
+
+**The grid is the paper** (grid.css): it moves with the page, and everything sits in its squares.
+When you stop scrolling, the page settles onto the nearest line so the menu lines up.
 
 Put away for now (the code is still in room.js and everything saved stays saved; old links go to the nearest page):
 blog, profile, the visitor's view, splitscreen, idea board (and the garden that grows from it).
