@@ -498,3 +498,9 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 
 /* home: your collection's pixel things float in the cloud too, tiny, like little icons */
 .rm-cl.thing img { display: block; width: 32px; height: 32px; image-rendering: pixelated; }
+
+/* color picker: all / art / photos / collection above the pictures on the right */
+.rm-pside { min-width: 0; }
+.rm-psrc { gap: 0 14px; }
+.room .rm-minis button.thing { background: #fff; }
+.room .rm-minis button.thing img { object-fit: contain; }

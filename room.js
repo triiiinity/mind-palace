@@ -1454,12 +1454,13 @@
       // average a little 5 x 5 square so one stray pixel doesn't decide
       const d = ctx.getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data;
       let rr = 0, gg = 0, bb = 0, n = 0;
-      for (let i = 0; i < d.length; i += 4) { rr += d[i]; gg += d[i + 1]; bb += d[i + 2]; n++; }
-      return toHex(rr / n, gg / n, bb / n);
+      for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; rr += d[i]; gg += d[i + 1]; bb += d[i + 2]; n++; }
+      return n ? toHex(rr / n, gg / n, bb / n) : null;
     };
     cv.addEventListener("mousemove", (e) => {
       if (!readable) return;
       const hex = colorAt(e);
+      if (!hex) { loupe.hidden = true; return; }
       loupe.hidden = false;
       loupe.style.left = e.clientX + 16 + "px"; loupe.style.top = e.clientY + 16 + "px";
       loupe.innerHTML = `<i style="background:${hex}"></i>${hex}`;
@@ -1488,7 +1489,8 @@
       if (opts.tools && splitTool !== "pick") return;
       if (!readable) return;
       const hex = colorAt(e);
-      colors.push({ id: uid(), hex, side, from: { title: w.title || "", artist: w.artist || "", thumb: w.thumb || "" }, t: today() });
+      if (!hex) return;
+      colors.push({ id: uid(), hex, side, from: { title: w.title || "", artist: w.artist || "", thumb: w.keepThumb || w.thumb || "" }, t: today() });
       saveAll(); drawRecent(hex);
     });
   }
@@ -1988,7 +1990,7 @@
     });
   }
 
-  function sideOf(w) { return w.kind === "nature" ? "nature" : w.kind === "mine" ? "mine" : "art"; }
+  function sideOf(w) { return w.kind === "nature" ? "nature" : w.kind === "mine" || w.kind === "thing" ? "mine" : "art"; }
 
   /* ============================================================
      HOME: the opening page. It fills up as you use the room:
@@ -2604,9 +2606,25 @@
      Click on it to pick a color; every color goes to the bank.
      ============================================================ */
 
-  function showPicker() {
+  // the color picker's sources: art (museum art you saved + your own work), photos (real photographs you saved),
+  // collection (your things, as their cut-out photos, not the pixel versions)
+  const PICK_SRC = [["all", "all"], ["art", "art"], ["photos", "photos"], ["collection", "collection"]];
+  let pickSrc = store.get("pickSrc", "all");
+  async function thingsAsItems() {
+    const out = [];
+    for (const t of things) {
+      const u = await cutUrl(t).catch(() => "");
+      if (u) out.push({ id: "th-" + t.id, kind: "thing", title: t.title || "", artist: "", tags: t.tags || [], thumb: u, img: u, keepThumb: t.pixel });
+    }
+    return out;
+  }
+  async function showPicker() {
     const v = $("rm-view");
-    const all = collection.filter((w) => w.img || w.thumb).slice().reverse().concat(share.artist ? myWorkAsItems() : []);
+    const saved = collection.filter((w) => w.img || w.thumb).slice().reverse().concat(share.artist ? myWorkAsItems() : []);
+    const mine = await thingsAsItems();
+    if (root.dataset.page !== "picker") return;
+    const all = saved.concat(mine);
+    const inSrc = (w) => pickSrc === "all" || (pickSrc === "collection" ? w.kind === "thing" : pickSrc === "photos" ? w.kind === "nature" : w.kind !== "nature" && w.kind !== "thing");
     v.innerHTML = `
       <div class="g-row rm-pfilter">
         <input id="rm-pfind" placeholder="search" aria-label="search your saved pictures">
@@ -2615,14 +2633,17 @@
       </div>
       <div class="rm-pickwrap">
         <div class="rm-stage" id="rm-pstage"></div>
-        <div class="rm-minis open" id="rm-pminis"></div>
+        <div class="rm-pside">
+          <div class="g-row g-tabs rm-psrc">${PICK_SRC.map(([k, l]) => `<button type="button" data-src="${k}" class="${pickSrc === k ? "on" : ""}">${l}</button>`).join("")}</div>
+          <div class="rm-minis open" id="rm-pminis"></div>
+        </div>
       </div>
       <div class="rm-picked"><div class="g-row"><a href="#bank">color bank →</a></div><div class="rm-swatches" id="rm-recent"></div></div>
       <div class="rm-loupe" id="rm-loupe" hidden></div>`;
     const stage = $("rm-pstage"), minis = $("rm-pminis");
     let q = "", shownKey = "";
     const draw = () => {
-      let list = all.filter((w) => !q || plain([w.title, w.artist, (w.tags || []).join(" "), w.tag].join(" ")).includes(plain(q)));
+      let list = all.filter(inSrc).filter((w) => !q || plain([w.title, w.artist, (w.tags || []).join(" "), w.tag].join(" ")).includes(plain(q)));
       // a color square is on: only pictures with a good amount of that color, the most of it first
       if (pickHue) list = list.filter((w) => (imgHues[w.id] || {})[pickHue] >= 0.08).sort((a, b) => imgHues[b.id][pickHue] - imgHues[a.id][pickHue]);
       const key = list.map((w) => w.id).join(",");
@@ -2630,14 +2651,19 @@
       $("rm-pcount").textContent = `${list.length}` + (pickHue && todo ? ` · sorting ${todo} more…` : "");
       if (key === shownKey) return;
       shownKey = key;
-      minis.innerHTML = list.map((w, i) => `<button type="button" data-i="${i}" title="${esc(w.title || "")}"><img src="${esc(w.thumb || w.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("");
+      minis.innerHTML = list.map((w, i) => `<button type="button" data-i="${i}" title="${esc(w.title || "")}" class="${w.kind === "thing" ? "thing" : ""}"><img src="${esc(w.thumb || w.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("");
       minis.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
         minis.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
         loadStage(stage, list[+b.dataset.i], sideOf(list[+b.dataset.i]));
       }));
       if (list.length) minis.querySelector("button").click();
-      else stage.innerHTML = `<p class="rm-empty">${all.length ? "nothing matches." : "nothing saved yet: press + on pictures in images."}</p>`;
+      else stage.innerHTML = `<p class="rm-empty">${pickSrc === "collection" && !mine.length ? "nothing in your collection yet." : all.length ? "nothing matches." : "nothing saved yet: press + on pictures in images."}</p>`;
     };
+    v.querySelectorAll("[data-src]").forEach((b) => b.addEventListener("click", () => {
+      pickSrc = b.dataset.src; store.set("pickSrc", pickSrc);
+      v.querySelectorAll("[data-src]").forEach((x) => x.classList.toggle("on", x.dataset.src === pickSrc));
+      draw();
+    }));
     $("rm-pfind").addEventListener("input", (e) => { q = e.target.value; draw(); });
     v.querySelectorAll("[data-hue]").forEach((b) => b.addEventListener("click", () => {
       pickHue = pickHue === b.dataset.hue ? "" : b.dataset.hue; store.set("pickHue", pickHue);
