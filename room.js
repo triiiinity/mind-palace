@@ -1772,7 +1772,7 @@
 
   function exportData() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []) };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null) };
   }
 
   function exportAll() {
@@ -1802,6 +1802,7 @@
     goals = merge(goals, d.goals, "id");
     if (d.grids) { pieces = merge(pieces, d.grids, "id"); store.set("grids", pieces); }
     if (d.things) { things = merge(things, d.things, "id"); dedupeThings(); store.set("things", things); }
+    if (d.birth && !store.get("birth", null)) store.set("birth", d.birth);
     if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
@@ -4262,7 +4263,7 @@
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
-  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted"];
+  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth"];
   async function pullCloud(since, force) {
     if (!share.code) return false;
     try {

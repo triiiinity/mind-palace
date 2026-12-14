@@ -529,3 +529,43 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
   .room .rm-stage.rm-fixed canvas { max-height: calc(var(--g) * 11); }
   .room .rm-pickwrap .rm-minis, .room .rm-pickwrap .rm-minis.open { height: calc(var(--g) * 6); }
 }
+
+/* ---------- today's stars: readings on the left, your chart on the right ---------- */
+.g-starpage { max-width: none; }
+.g-star { display: flex; flex-wrap: wrap; gap: 0 calc(var(--g) * 2); align-items: flex-start; }
+.g-starleft { width: calc(var(--g) * 18); max-width: 100%; }
+.g-starright { width: calc(var(--g) * 15); max-width: 100%; position: sticky; top: var(--g); }
+.g-star h3 { font-size: 15px; margin: 0; line-height: calc(var(--g) * 2); }
+.g-star .g-sarea { padding: 0 10px; margin: 0 0 var(--g); }
+.g-star .g-sarea h4 { margin: 0; line-height: var(--g); font-weight: 700; }
+.g-star .g-sarea p { margin: 0; line-height: var(--g); }
+.g-star .g-sdetail { color: var(--muted); font-size: 11px; }
+.g-wheel { display: block; width: calc(var(--g) * 15); height: calc(var(--g) * 15); max-width: 100%; height: auto; font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; }
+.g-wheel .w-sign { fill: #fff; stroke: none; cursor: help; }
+.g-wheel .w-sign:hover, .g-wheel .w-sign.on { fill: var(--tone-light); }
+.g-wheel .w-house { fill: rgba(255,255,255,.85); stroke: none; cursor: help; }
+.g-wheel .w-house:hover, .g-wheel .w-house.on { fill: var(--tone-light); }
+.g-wheel .w-ring { fill: none; stroke: #9a9a9a; stroke-width: 1; }
+.g-wheel .w-cusp { stroke: #c4c4c4; stroke-width: 1; }
+.g-wheel .w-cusp.w-angle { stroke: var(--ink); stroke-width: 1.4; }
+.g-wheel text { text-anchor: middle; dominant-baseline: central; }
+.g-wheel .w-sglyph { font-size: 14px; fill: #6d6d6d; pointer-events: none; }
+.g-wheel .w-hnum { font-size: 10px; fill: #9a9a9a; pointer-events: none; font-family: inherit; }
+.g-wheel .w-angle-l { font-size: 9px; font-weight: 700; fill: var(--ink); cursor: help; }
+.g-wheel .w-tick { stroke: #6d6d6d; stroke-width: 1; }
+.g-wheel .w-planet { cursor: help; outline: none; }
+.g-wheel .w-planet circle { fill: #fff; stroke: none; }
+.g-wheel .w-planet text { font-size: 16px; fill: var(--ink); }
+.g-wheel .w-planet .w-deg { font-size: 8px; fill: #8a8a8a; }
+.g-wheel .w-planet:hover circle, .g-wheel .w-planet.on circle, .g-wheel .w-planet:focus circle { fill: var(--tone); }
+.g-wheel .w-asp { stroke-width: 1; cursor: help; }
+.g-wheel .w-trine, .g-wheel .w-sext { stroke: #9bb0d0; }
+.g-wheel .w-square, .g-wheel .w-opp { stroke: #d0a0a0; }
+.g-wheel .w-asp:hover, .g-wheel .w-asp.on { stroke-width: 3; }
+.g-winfo { min-height: calc(var(--g) * 5); padding: 0 10px; margin-top: var(--g); background: #fff; box-shadow: inset 1px 1px 0 var(--gl), 1px 1px 0 var(--gl); }
+.g-winfo h4 { margin: 0; line-height: var(--g); font-weight: 700; }
+.g-winfo p { margin: 0; line-height: var(--g); }
+@media (max-width: 760px) {
+  .g-starright { position: static; width: 100%; margin-bottom: var(--g); }
+  .g-starleft { width: 100%; }
+}
