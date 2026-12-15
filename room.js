@@ -3954,7 +3954,16 @@
     { key: "perfume-bottle", title: "perfume bottle", tags: ["perfume", "glass"] },
     { key: "pill-cutter", title: "pill cutter", tags: [] },
     { key: "fantasia-eyeshadow", title: "fantasia eyeshadow", tags: ["makeup"] },
-    { key: "purple-chalk-grid", title: "purple chalk grid", tags: ["my work"] }
+    { key: "purple-chalk-grid", title: "purple chalk grid", tags: ["my work"] },
+    { key: "red-haired-doll", title: "red haired doll", tags: ["doll"] },
+    { key: "elvis-doll", title: "elvis doll", tags: ["doll"] },
+    { key: "grand-teton-snow-globe", title: "grand teton snow globe", tags: ["glass", "souvenir"] },
+    { key: "love-you-ring-box", title: "i love you ring box", tags: ["keepsake"] },
+    { key: "green-velvet-doll", title: "green velvet doll", tags: ["doll"] },
+    { key: "buddha", title: "buddha", tags: ["figure"] },
+    { key: "shell", title: "shell", tags: ["nature"] },
+    { key: "bear-figure", title: "bear figure", tags: ["figure"] },
+    { key: "harry-the-cat", title: "harry the cat", tags: ["plush"] }
   ];
   /* NO DOUBLES: the same prepared thing twice (added on two devices), or the exact
      same picture uploaded twice, keeps only the first one. */
