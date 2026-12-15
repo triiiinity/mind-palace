@@ -2189,12 +2189,76 @@
   let imgOff = new Set(store.get("imgOff", []));     // words you switched off in the feed
   let imgView = "feed", imgFirst = "";
 
+  /* ANY PICTURE OF ANYTHING: people, places, objects, ideas.
+     1. the pictures on the thing's own Wikipedia page (a person's portrait, a place, a book cover)
+     2. all of Wikimedia Commons (millions of real, credited photos and scans)
+     3. Openverse (openly licensed photos from Flickr and other sites)
+     Every picture keeps its credit and a link back to where it came from. */
+  const textOf = (html) => { const d = document.createElement("div"); d.innerHTML = html || ""; return d.textContent.trim(); };
+  const okPicture = (title, ii) => ii && ii.thumburl && !/\.(svg|gif|tif|tiff|pdf|djvu|webm|ogv|ogg)$/i.test(title)
+    && !/(logo|icon|symbol|flag of|signature|coat of arms|map of|locator|wiki letter|commons-|question book|edit-clear|ambox|crystal clear)/i.test(title)
+    && (ii.width || 999) >= 200 && (ii.height || 999) >= 200;
+  const commonsItem = (p, from) => {
+    const ii = p.imageinfo[0], m = ii.extmetadata || {};
+    return {
+      id: "wm-" + (p.pageid || p.title), kind: "nature", museum: from,
+      title: textOf(m.ObjectName && m.ObjectName.value) || p.title.replace(/^File:/, "").replace(/\.[a-z]+$/i, "").replace(/_/g, " "),
+      artist: (textOf(m.Artist && m.Artist.value).slice(0, 80) || "unknown"),
+      date: textOf(m.DateTimeOriginal && m.DateTimeOriginal.value).slice(0, 10),
+      medium: m.LicenseShortName ? textOf(m.LicenseShortName.value) : "",
+      thumb: ii.thumburl, img: ii.thumburl.replace(/\/600px-/, "/1600px-"),
+      ratio: ii.thumbwidth && ii.thumbheight ? ii.thumbwidth / ii.thumbheight : null,
+      url: ii.descriptionurl
+    };
+  };
+  const II = "prop=imageinfo&iiprop=url|extmetadata|size&iiurlwidth=600&iiextmetadatafilter=Artist|LicenseShortName|DateTimeOriginal|ObjectName";
+  async function fromWikipediaPage(q) {
+    // find the right page (spelling and accents don't have to be exact: "anais nin" finds "Anaïs Nin")
+    const o = await getJSON(`https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(q)}&limit=1&namespace=0&format=json&origin=*`);
+    const title = o[1] && o[1][0];
+    if (!title) return [];
+    const j = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=images&gimlimit=40&titles=${encodeURIComponent(title)}&${II}`);
+    const pages = Object.values((j.query && j.query.pages) || {}).filter((p) => okPicture(p.title, p.imageinfo && p.imageinfo[0]));
+    // the page's main picture first
+    let lead = "";
+    try { const pi = await getJSON(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages&piprop=name&titles=${encodeURIComponent(title)}`); lead = (Object.values(pi.query.pages)[0] || {}).pageimage || ""; } catch (e) {}
+    pages.sort((a, b) => (b.title.replace(/^File:/, "").replace(/ /g, "_") === lead) - (a.title.replace(/^File:/, "").replace(/ /g, "_") === lead));
+    return pages.map((p) => commonsItem(p, "Wikipedia: " + title));
+  }
+  async function fromCommons(q) {
+    const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=40&gsrsearch=${encodeURIComponent(q + " filetype:bitmap")}&${II}`);
+    return Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0))
+      .filter((p) => okPicture(p.title, p.imageinfo && p.imageinfo[0])).map((p) => commonsItem(p, "Wikimedia Commons"));
+  }
+  async function fromOpenverse(q) {
+    const j = await getJSON(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=40&mature=false`);
+    return (j.results || []).filter((r) => r.thumbnail || r.url).map((r) => ({
+      id: "ov-" + r.id, kind: "nature", museum: r.source ? r.source.replace(/_/g, " ") : "Openverse",
+      title: r.title || q, artist: r.creator || "unknown", medium: r.license ? ("CC " + r.license).toUpperCase().replace("CC CC", "CC") : "",
+      thumb: r.thumbnail || r.url, img: r.url || r.thumbnail, url: r.foreign_landing_url || r.url,
+      ratio: r.width && r.height ? r.width / r.height : null
+    }));
+  }
+  async function webFor(word) {
+    const key = "web:" + plain(word);
+    const c = cacheGet(key, CACHE_DAYS);
+    if (c) return c;
+    const [wp, cm, ov] = await Promise.all([fromWikipediaPage(word).catch(() => []), fromCommons(word).catch(() => []), fromOpenverse(word).catch(() => [])]);
+    const seen = new Set(), list = [];
+    // the page's own pictures first, then the rest mixed
+    wp.forEach((x) => { if (!seen.has(x.thumb)) { seen.add(x.thumb); list.push({ ...x, top: true }); } });
+    const mix = [cm, ov];
+    while (mix.some((m) => m.length)) mix.forEach((m) => { const x = m.shift(); if (x && !seen.has(x.thumb)) { seen.add(x.thumb); list.push(x); } });
+    if (list.length) cacheSet(key, list.slice(0, 70));
+    return list.slice(0, 70);
+  }
+
   async function picturesFor(w) {
     const word = w.label;
     const tag = (list) => list.filter((x) => x.thumb).map((x) => ({ ...x, word }));
     if (w.type === "artists" || isMine(word)) {
-      const art = await pureFeedFor(word);
-      if (art.some((x) => x.thumb)) return tag(art);
+      const [art, web] = await Promise.all([pureFeedFor(word).catch(() => []), webFor(word).catch(() => [])]);
+      if (art.some((x) => x.thumb)) return tag(web.filter((x) => x.top)).concat(tag(art), tag(web.filter((x) => !x.top)));
     }
     const key = "kw:" + plain(word);
     let museum = cacheGet(key, CACHE_DAYS);
@@ -2203,8 +2267,9 @@
       museum = a.concat(c).filter((x) => x.thumb && inRange(x)).slice(0, 40);
       if (museum.length) cacheSet(key, museum);
     }
-    const photos = await natureFor(word).catch(() => []);
-    return tag(museum).concat(tag(photos));
+    const [photos, web] = await Promise.all([natureFor(word).catch(() => []), webFor(word).catch(() => [])]);
+    // the thing itself first (its own page's pictures), then everything else
+    return tag(web.filter((x) => x.top)).concat(tag(web.filter((x) => !x.top)), tag(museum), tag(photos));
   }
 
   async function showImages() {
@@ -2271,7 +2336,9 @@
       $("rm-ist").textContent = `${shown.length} pictures`;
     };
     const lists = await Promise.all(on.map((w, i) => picturesFor(w).catch(() => []).then((l) => {
-      l = shuffle(l); put(l.slice(0, w === first ? 12 : 4)); return l;
+      // the word you just searched: its own page's pictures stay first, and you get more of it
+      l = w === first ? l.filter((x) => x.top).concat(shuffle(l.filter((x) => !x.top))) : shuffle(l);
+      put(l.slice(0, w === first ? 24 : 4)); return l;
     })));
     if (!stay()) return;
     // everything left, mixed: fills up the first 48, the rest waits for "more"
