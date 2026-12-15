@@ -1772,7 +1772,7 @@
 
   function exportData() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls, palettes };
   }
 
   function exportAll() {
@@ -1804,6 +1804,7 @@
     if (d.things) { things = merge(things, d.things, "id"); dedupeThings(); store.set("things", things); }
     if (d.birth && !store.get("birth", null)) store.set("birth", d.birth);
     if (d.pixels) { pixels = merge(pixels, d.pixels, "id"); store.set("pixels", pixels); }
+    if (d.palettes) { palettes = merge(palettes, d.palettes, "id"); store.set("palettes", palettes); }
     if (d.walls) { walls = merge(walls, d.walls, "id"); store.set("walls", walls); }
     if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
@@ -2808,6 +2809,49 @@
      page, no gaps. Click one for its pop-up.
      ============================================================ */
 
+  function drawPals() {
+    const box = $("rm-pals");
+    if (!box) return;
+    const making = palettes.find((p) => p.id === palState.edit);
+    if (!making && palState.edit) { palState.edit = ""; }
+    document.querySelectorAll("#rm-bank button").forEach((b) => b.classList.toggle("inpal", !!making && making.hexes.includes(b.dataset.hex)));
+    $("rm-bank")?.classList.toggle("making", !!making);
+    const sw = (p, edit) => `<div class="g-palsw${edit ? " edit" : ""}">${p.hexes.map((h, i) => `<button type="button" data-ph="${i}" style="background:${esc(h)}" title="${esc(h)}${edit ? " — click to take it out, drag to move it" : ""}"${edit ? ' draggable="true"' : ""}></button>`).join("") || (edit ? `<span class="rm-why">click colors in the bank to put them in.</span>` : "")}</div>`;
+    box.innerHTML = `<div class="g-row g-palhead"><b>palettes</b><button type="button" id="rm-palnew">+ new palette</button></div>
+      ${palettes.filter((p) => p !== making).slice().reverse().map((p) => `<div class="g-row g-pal" data-pal="${p.id}">
+        <span class="g-palname">${esc(p.name || "palette")}</span>${sw(p)}
+        <button type="button" data-pa="edit">change</button><button type="button" data-pa="copy">copy hex codes</button></div>`).join("") || (making ? "" : `<p class="rm-why">make a palette, then click colors in the bank to put them in.</p>`)}
+      ${making ? `<div class="g-paledit" data-pal="${making.id}">
+        <div class="g-row"><input id="rm-palname" value="${esc(making.name || "")}" placeholder="name it" aria-label="palette name"><span class="rm-why">click colors in the bank to put them in or take them out</span></div>
+        <div class="g-row">${sw(making, true)}</div>
+        <div class="g-row"><button type="button" id="rm-paldone" class="g-paldone">done</button><button type="button" id="rm-paldel" class="rm-why">delete palette</button></div>
+      </div>` : ""}`;
+    $("rm-palnew").addEventListener("click", () => {
+      const p = { id: uid().replace(/[^a-z0-9]/g, ""), name: "palette " + (palettes.length + 1), hexes: [], updated: new Date().toISOString() };
+      palettes.push(p); palState.edit = p.id; savePals(); drawPals();
+      $("rm-palname")?.select();
+    });
+    box.querySelectorAll(".g-pal").forEach((row) => {
+      const p = palettes.find((x) => x.id === row.dataset.pal);
+      row.querySelector('[data-pa="edit"]').addEventListener("click", () => { palState.edit = p.id; savePals(); drawPals(); });
+      row.querySelector('[data-pa="copy"]').addEventListener("click", (e) => { if (navigator.clipboard) navigator.clipboard.writeText(p.hexes.join(" ")); e.target.textContent = "copied"; setTimeout(() => { e.target.textContent = "copy hex codes"; }, 1000); });
+      row.querySelectorAll("[data-ph]").forEach((b) => b.addEventListener("click", () => { if (navigator.clipboard) navigator.clipboard.writeText(b.title); }));
+    });
+    if (!making) return;
+    $("rm-palname").addEventListener("input", (e) => { making.name = e.target.value; making.updated = new Date().toISOString(); savePals(); });
+    $("rm-paldone").addEventListener("click", () => { palState.edit = ""; savePals(); drawPals(); });
+    const del = $("rm-paldel");
+    del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; palettes = palettes.filter((x) => x !== making); palState.edit = ""; savePals(); drawPals(); });
+    let dragI = -1;
+    box.querySelectorAll(".g-palsw.edit [data-ph]").forEach((b) => {
+      const i = +b.dataset.ph;
+      b.addEventListener("click", () => { making.hexes.splice(i, 1); making.updated = new Date().toISOString(); savePals(); drawPals(); });
+      b.addEventListener("dragstart", () => { dragI = i; });
+      b.addEventListener("dragover", (e) => e.preventDefault());
+      b.addEventListener("drop", (e) => { e.preventDefault(); if (dragI < 0 || dragI === i) return; const [h] = making.hexes.splice(dragI, 1); making.hexes.splice(i, 0, h); dragI = -1; making.updated = new Date().toISOString(); savePals(); drawPals(); });
+    });
+  }
+
   function showBank() {
     const v = $("rm-view");
     // shuffled (colors land next to colors they wouldn't otherwise meet), or organized by hue
@@ -2817,9 +2861,11 @@
       ${sorted.length
         ? `<div class="rm-bank" id="rm-bank">${sorted.map((c) => `<button type="button" data-id="${c.id}" data-hex="${esc(c.hex)}" style="background:${esc(c.hex)}" aria-label="${esc(c.hex)}"></button>`).join("")}</div>`
         : `<p class="rm-empty">the bank is empty. pick colors in the <a href="#picker">color picker</a>.</p>`}
+      <div class="g-pals" id="rm-pals"></div>
       <div class="rm-hexchip" id="rm-hexchip" hidden></div>
       <div class="rm-pop" id="rm-pop" hidden></div>`;
     $("rm-move").addEventListener("click", openMachine);
+    drawPals();
     $("rm-roll").addEventListener("click", () => { bankOrder = "roll"; store.set("bankOrder", bankOrder); $("rm-hue").classList.remove("on"); rollBank(); });
     $("rm-hue").addEventListener("click", () => { bankOrder = bankOrder === "hue" ? "roll" : "hue"; store.set("bankOrder", bankOrder); $("rm-hue").classList.toggle("on", bankOrder === "hue"); if (bankOrder === "hue") sortBank(); else rollBank(); });
     placeBank();
@@ -2829,6 +2875,11 @@
       b.addEventListener("mouseleave", () => { chip.hidden = true; });
       b.addEventListener("click", () => {
         const c = colors.find((x) => x.id === b.dataset.id);
+        const making = palettes.find((p) => p.id === palState.edit);
+        if (making) {      // making a palette: the color goes in (or comes back out)
+          making.hexes = making.hexes.includes(c.hex) ? making.hexes.filter((h) => h !== c.hex) : making.hexes.concat(c.hex);
+          making.updated = new Date().toISOString(); savePals(); drawPals(); return;
+        }
         const onTable = table.includes(c.hex);
         pop.innerHTML = `<button class="rm-x" type="button" aria-label="close">×</button>
           <div class="rm-popsw" style="background:${esc(c.hex)}"></div>
@@ -2847,6 +2898,12 @@
   }
 
   let bankOrder = store.get("bankOrder", "roll");
+  /* PALETTES: little sets of colors you pick out of the bank. They show up in
+     pixel art and grids too. palState.edit = the one you're making right now. */
+  let palettes = store.get("palettes", []);          // {id, name, hexes: [], updated}
+  let palState = store.get("palState", { edit: "", pixel: "", grids: "" });
+  const savePals = () => { store.set("palettes", palettes); store.set("palState", palState); cloudSoon(); };
+  const palPick = (where, id) => `<select class="g-palpick" data-palfor="${where}" aria-label="palette"><option value="">${palettes.length ? "palettes…" : "no palettes yet"}</option>${palettes.map((p) => `<option value="${p.id}"${p.id === id ? " selected" : ""}>${esc(p.name || "palette")}</option>`).join("")}</select>`;
   // grays at the end, everything else around the color wheel, light to dark inside each hue
   const byHue = (list) => list.slice().sort((a, b) => { const A = hexToHsl(a.hex), B = hexToHsl(b.hex); return (A.s < 0.1) - (B.s < 0.1) || Math.round(A.h / 12) - Math.round(B.h / 12) || B.l - A.l; });
   // every square slides to its place in hue order
@@ -4568,6 +4625,8 @@
               <div class="g-pswatches" id="rm-xrecent"></div>
             </div>
           </div>
+          <div class="g-row"><span class="rm-why">palette</span>${palPick("pixel", pxState.pal)}</div>
+          ${(() => { const p = palettes.find((x) => x.id === pxState.pal); return p ? `<div class="g-pswatches g-ppal">${p.hexes.map((h) => `<button type="button" data-xc="${esc(h)}" style="background:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""; })()}
           ${bank.length ? `<div class="g-row rm-why">color bank</div><div class="g-pswatches g-pbank">${bank.map((h) => `<button type="button" data-xc="${esc(h)}" style="background:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
         </div>
         <div class="g-pright">
@@ -4731,7 +4790,8 @@
       if (/^#[0-9a-f]{3}$/i.test(t)) t = "#" + t.slice(1).split("").map((c) => c + c).join("");
       if (/^#[0-9a-f]{6}$/i.test(t)) setColor(t);
     });
-    v.querySelectorAll(".g-pbank [data-xc]").forEach((b) => b.addEventListener("click", () => setColor(b.dataset.xc)));
+    v.querySelectorAll(".g-pbank [data-xc], .g-ppal [data-xc]").forEach((b) => b.addEventListener("click", () => setColor(b.dataset.xc)));
+    v.querySelector('[data-palfor="pixel"]').addEventListener("change", (e) => { pxState.pal = e.target.value; savePx(); showPixel(); });
 
     /* ---- your pieces ---- */
     $("rm-xpick").addEventListener("change", (e) => { pxState.cur = e.target.value; savePx(); showPixel(); });
@@ -4913,6 +4973,8 @@
         <div class="g-tools">
           <div class="g-row"><span class="g-tabs"><button type="button" data-tool="square">square</button><button type="button" data-tool="bucket">bucket</button><button type="button" data-tool="erase">erase</button></span><button type="button" id="rm-gundo">undo</button></div>
           <div class="g-chalks" id="rm-gchalks">${CHALKS.map((row) => row.map((h) => `<button type="button" data-c="${h}" style="--c:${h}" title="chalk ${chalkName(h)}"></button>`).join("")).join("")}</div>
+          <div class="g-row"><span class="rm-why">palette</span>${palPick("grids", gridState.pal)}</div>
+          ${(() => { const p = palettes.find((x) => x.id === gridState.pal); return p ? `<div class="g-chalks g-gpal">${p.hexes.map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""; })()}
           <div class="g-row"><label class="rm-why">another color <input type="color" id="rm-gcustom" value="${/^#/.test(gridState.color) ? gridState.color : "#000000"}"></label></div>
           ${colors.length ? `<div class="g-row rm-why">from the color bank</div><div class="g-chalks" id="rm-gbank">${[...new Set(colors.slice(-45).map((c) => c.hex))].map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
           <div class="g-row rm-why">used</div>
@@ -4980,6 +5042,7 @@
     $("rm-gundo").addEventListener("click", () => { if (!undo.length) return; pc.cells = undo.pop(); touch(); drawBoard(); });
     v.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => { gridState.tool = b.dataset.tool; savePieces(); markTools(); }));
     v.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => { gridState.color = b.dataset.c; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); }));
+    v.querySelector('[data-palfor="grids"]').addEventListener("change", (e) => { gridState.pal = e.target.value; savePieces(); showGrids(); });
     $("rm-gcustom").addEventListener("input", (e) => { gridState.color = e.target.value; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); });
     // the canvas size and how many squares: the colors you already put in stay where they are
     const resize = () => {
@@ -5026,7 +5089,7 @@
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
-  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls"];
+  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes"];
   async function pullCloud(since, force) {
     if (!share.code) return false;
     try {
