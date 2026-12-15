@@ -4022,7 +4022,16 @@
     { key: "buddha", title: "buddha", tags: ["figure"] },
     { key: "shell", title: "shell", tags: ["nature"] },
     { key: "bear-figure", title: "bear figure", tags: ["figure"] },
-    { key: "harry-the-cat", title: "harry the cat", tags: ["plush"] }
+    { key: "harry-the-cat", title: "harry the cat", tags: ["plush"] },
+    { key: "cherub", title: "cherub", tags: ["figure"] },
+    { key: "boy-with-bunnies-box", title: "boy with bunnies box", tags: ["porcelain", "keepsake"] },
+    { key: "pink-controller", title: "pink controller", tags: ["games"] },
+    { key: "panda", title: "panda", tags: ["plush"] },
+    { key: "little-ceramic-figure", title: "little ceramic figure", tags: ["figure"] },
+    { key: "lady-with-fan", title: "lady with fan", tags: ["porcelain", "figure"] },
+    { key: "heart-coin-dish", title: "heart dish with coins", tags: ["keepsake"] },
+    { key: "white-bunny", title: "white bunny", tags: ["plush"] },
+    { key: "ink-painting", title: "black ink painting", tags: ["my work"] }
   ];
   /* NO DOUBLES: the same prepared thing twice (added on two devices), or the exact
      same picture uploaded twice, keeps only the first one. */
