@@ -4430,7 +4430,6 @@
         <input type="color" id="rm-scolor" value="${sheetState.color || "#000000"}" aria-label="color">
         <button type="button" id="rm-sundo">undo</button><button type="button" id="rm-sdclear" class="rm-why">clear drawing</button>
       </div>
-      <div class="g-sswatch" id="rm-sswatch" hidden></div>
       <div class="g-swork">
         <div class="g-paper" id="rm-paper"></div>
         <div class="g-sside">
@@ -4439,6 +4438,7 @@
           <div class="g-sthings" id="rm-sthings"></div>
           <p class="rm-why" id="rm-shint">drag a thing onto a square (or tap it, then tap a square). drag squares to move them; drag one back here to take it off.</p>
         </div>
+        <div class="g-sswatch" id="rm-sswatch" hidden></div>
       </div>`;
     const paper = $("rm-paper");
     // the drawing layer: one canvas, kept while you're on the page
@@ -4454,8 +4454,8 @@
 
     /* ---- the paper ---- */
     const drawPaper = () => {
-      const wide = window.innerWidth >= 1100, avail = $("rm-view").clientWidth - (wide ? 16 * G : 0);
-      const inch = Math.max(G, Math.min(2 * G, Math.floor(avail / PAPER_W / (G / 2)) * (G / 2)));   // a whole number of half squares
+      const wide = window.innerWidth >= 1100, avail = $("rm-view").clientWidth - (wide ? 22 * G : 0);
+      const inch = Math.max(G, Math.min(3 * G, Math.floor(avail / PAPER_W / (G / 2)) * (G / 2)));   // a whole number of half squares
       const L = sheetLayout(sh);
       paper.style.width = PAPER_W * inch + "px"; paper.style.height = PAPER_H * inch + "px";
       paper.classList.toggle("lines", !!sh.lines); paper.classList.toggle("pixel", sh.show === "pixel");
