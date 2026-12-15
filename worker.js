@@ -90,11 +90,13 @@ async function room(request, env, code) {
     if (text.length > MAX) return json({ error: "too big" }, 413);
     let incoming;
     try { incoming = JSON.parse(text); if (!incoming.room) throw 0; } catch (e) { return json({ error: "not a room" }, 400); }
-    // two devices: never let an older copy of the room overwrite a newer one
+    // two devices: a device may only save over the copy it last saw (its "base"). If the other device
+    // saved something since, this one is told (409), takes the newer copy, combines it with its own
+    // changes and saves again, so nothing from either device is lost.
     const had = await env.KV.get(key);
-    if (had && incoming.savedAt) {
+    if (had) {
       let was = 0; try { was = JSON.parse(had).savedAt || 0; } catch (e) {}
-      if (was > incoming.savedAt) return json({ error: "a newer copy is saved", savedAt: was }, 409);
+      if (incoming.base === undefined || incoming.base === null || incoming.base !== was) return json({ error: "a newer copy is saved", savedAt: was }, 409);
     }
     await env.KV.put(key, text);
     return json({ saved: new Date().toISOString() });

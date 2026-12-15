@@ -33,9 +33,22 @@
   const today = () => new Date().toISOString().slice(0, 10);
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
+  // everything that's saved online under your save code (the rest is just this device's settings)
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
-    set(k, v) { if (catchingUp) return; try { localStorage.setItem("room:" + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
+    set(k, v) {
+      if (catchingUp) return;
+      try {
+        const text = JSON.stringify(v);
+        // remember which parts of the room changed on this device since it last synced, so two devices can be combined
+        if (SYNC_KEYS.has(k) && localStorage.getItem("room:" + k) !== text) {
+          let dirty = {}; try { dirty = JSON.parse(localStorage.getItem("room:dirty")) || {}; } catch (e) {}
+          dirty[k] = Date.now(); localStorage.setItem("room:dirty", JSON.stringify(dirty));
+        }
+        localStorage.setItem("room:" + k, text);
+      } catch (e) { /* storage full or blocked */ }
+    }
   };
   let catchingUp = false;      // true while this page swaps in your other device's newer room and reloads: nothing old gets saved over it
   // when this device last changed something, as the page opens (for catching up with your other device)
@@ -1849,10 +1862,11 @@
   async function cloudSave() {
     if (!share.code) return false;
     try {
-      const data = exportData();
+      const data = exportData(), started = Date.now();
+      data.base = store.get("syncedAt", null);
       const r = await fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
-      if (r.ok) store.set("pushedAt", data.savedAt);
-      if (r.status === 409) { pullCloud().then((newer) => { if (newer) location.reload(); }); return false; }   // your other device saved something newer
+      if (r.ok) { store.set("pushedAt", data.savedAt); store.set("syncedAt", data.savedAt); clearDirty(started); }
+      if (r.status === 409) { pullCloud().then((newer) => { if (newer) location.reload(); }); return false; }   // your other device saved something since: combine them
       cloudState = r.ok ? "saved " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase() : r.status === 503 ? "online saving isn't switched on yet" : "couldn't save (" + r.status + ")";
       store.set("cloudAt", r.ok ? Date.now() : store.get("cloudAt", 0));
     } catch (e) { cloudState = "couldn't reach the site (saved in this browser)"; }
@@ -5939,7 +5953,36 @@
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
-  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets"];
+  const ROOM_KEYS = [...SYNC_KEYS];
+  // two versions of one part of the room: keep everything from both. Things in both: the newer one.
+  const stampOf = (x) => String((x && (x.updated || x.at || x.added || x.saved || x.t)) || "");
+  function combine(here, there) {
+    if (Array.isArray(here) && Array.isArray(there)) {
+      const byId = (a) => a.length && a.every((x) => x && typeof x === "object" && x.id != null);
+      if (byId(here) || byId(there)) {
+        const out = here.slice(), at = new Map(here.map((x, i) => [x && x.id, i]));
+        there.forEach((x) => {
+          if (!x || x.id == null) return;
+          if (!at.has(x.id)) { out.push(x); return; }
+          const i = at.get(x.id); if (stampOf(x) > stampOf(out[i])) out[i] = x;
+        });
+        return out;
+      }
+      if (here.every((x) => typeof x !== "object") && there.every((x) => typeof x !== "object")) return [...new Set([...here, ...there])];
+      return here;
+    }
+    if (here && there && typeof here === "object" && typeof there === "object" && !Array.isArray(here) && !Array.isArray(there)) {
+      const out = { ...there };
+      Object.keys(here).forEach((k) => { out[k] = there[k] === undefined ? here[k] : combine(here[k], there[k]); });
+      return out;
+    }
+    return here === undefined ? there : here;
+  }
+  const clearDirty = (before) => {
+    let dirty = {}; try { dirty = JSON.parse(localStorage.getItem("room:dirty")) || {}; } catch (e) {}
+    Object.keys(dirty).forEach((k) => { if (dirty[k] <= before) delete dirty[k]; });
+    localStorage.setItem("room:dirty", JSON.stringify(dirty));
+  };
   async function pullCloud(since, force) {
     if (!share.code) return false;
     try {
@@ -5948,15 +5991,29 @@
       clearTimeout(tm);
       if (!r.ok) return false;
       const d = await r.json();
-      const there = d.savedAt || 0, here = since == null ? store.get("localAt", 0) : since;
-      if (there > here || force) {
-        ROOM_KEYS.forEach((k) => { if (d[k] !== undefined) store.set(k, d[k]); });
+      const there = d.savedAt || 0, synced = store.get("syncedAt", null);
+      const dirty = store.get("dirty", {}), mine = Object.keys(dirty).filter((k) => SYNC_KEYS.has(k));
+      if (force) mine.length = 0;
+      // first time with this version of the site: anything changed here after the online copy counts as this device's own
+      const unknown = synced == null && !force && store.get("localAt", 0) > there;
+      const news = force || synced == null ? (there !== store.get("localAt", 0) || force) : there !== synced;
+      if (news) {
+        ROOM_KEYS.forEach((k) => {
+          if (d[k] === undefined) return;
+          const local = store.get(k, undefined);
+          store.set(k, (unknown || mine.includes(k)) && local !== undefined ? combine(local, d[k]) : d[k]);
+        });
         if (d.share) store.set("share", { ...d.share, code: share.code });
-        store.set("localAt", there);
+        store.set("syncedAt", there);
+        if (unknown || mine.length) {     // this device still has things to send: keep them marked, send after reload
+          const keep = {}; (unknown ? ROOM_KEYS : mine).forEach((k) => { keep[k] = Date.now(); });
+          localStorage.setItem("room:dirty", JSON.stringify(keep)); store.set("localAt", Date.now());
+        } else { localStorage.setItem("room:dirty", "{}"); store.set("localAt", there); }
         catchingUp = true; clearTimeout(cloudTimer); cloudTimer = null;
         return true;
       }
-      if (store.get("localAt", 0) > there) cloudSave();
+      if (synced == null) store.set("syncedAt", there);
+      if (mine.length) cloudSave();
     } catch (e) { /* offline: keep going with what's here */ }
     return false;
   }
@@ -5964,11 +6021,13 @@
   document.addEventListener("visibilitychange", () => {
     if (catchingUp) return;
     if (document.visibilityState === "hidden") {
-      if (share.code && store.get("localAt", 0) > store.get("pushedAt", 0)) {
+      if (share.code && Object.keys(store.get("dirty", {})).length && caughtUp) {
         clearTimeout(cloudTimer); cloudTimer = null;
-        fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(exportData()) }).catch(() => {});
+        const data = exportData(), started = Date.now(); data.base = store.get("syncedAt", null);
+        fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(data) })
+          .then((r) => { if (r.ok) { store.set("pushedAt", data.savedAt); store.set("syncedAt", data.savedAt); clearDirty(started); } }).catch(() => {});
       }
-    } else if (store.get("localAt", 0) <= store.get("pushedAt", 0)) {
+    } else if (caughtUp) {
       pullCloud().then((newer) => { if (newer) location.reload(); });
     }
   });
