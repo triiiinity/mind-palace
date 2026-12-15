@@ -21,6 +21,7 @@ const PORTFOLIO = "https://trinitylester.trinityl-lester.workers.dev";
 const MENU = [
   ["home", "home", "home"],
   ["collection", "collection", "rock"],
+  ["sheet", "8 by 11", "sheet"],
   ["fitness", "fitness", "walk"],
   ["order", "order of operations", "steps"],
   ["grids", "grids", "grids"],
@@ -55,6 +56,7 @@ const MENU_ICONS = {
   pixel: `<path d="M3 3h3v3H3zM9 3h3v3H9zM6 6h3v3H6zM3 9h3v3H3zM9 9h3v3H9z" fill="currentColor" stroke="none"/>`,
   wall: `<rect x="2.5" y="3.5" width="5" height="6"/><rect x="8.5" y="5.5" width="4" height="3"/><rect x="5.5" y="10.5" width="4" height="2"/>`,
   key: `<circle cx="5" cy="7.5" r="2.5"/><path d="M7.5 7.5h5.5M11 7.5v2M12.5 7.5v1.5"/>`,
+  sheet: `<rect x="3.5" y="1.5" width="8" height="12"/><path d="M5.5 4.5h4v4h-4z"/>`,
   grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
 };
 
@@ -99,7 +101,7 @@ function renderHeader() {
   const header = document.getElementById("site-header");
   if (!header) return;
   // one grid square per page; the name shows next to it on hover
-  const items = MENU.map(([k, label, icon]) => `<a class="menu-sq${icon === "star" ? " menu-star" : ""}" href="#${k}" data-page="${k}" aria-label="${label}" data-name="${label}">`
+  const items = MENU.map(([k, label, icon], n) => `<a class="menu-sq${icon === "star" ? " menu-star" : ""}" href="#${k}" data-page="${k}" aria-label="${label}" data-name="${label}" style="--n:${n}">`
     + (icon === "star" ? `<span aria-hidden="true">*</span>` : `<svg viewBox="0 0 15 15" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true">${MENU_ICONS[icon] || ""}</svg>`) + `</a>`).join("");
   header.innerHTML = `<nav class="menu" aria-label="${SITE_NAME}">${items}</nav>`;
   const nav = header.querySelector("nav.menu");

@@ -679,3 +679,45 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .site-credit .credit { margin: 0; font-size: 11px; line-height: var(--g); text-transform: lowercase; }
 .site-credit .credit a { color: inherit; text-decoration: none; }
 .site-credit .credit a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- 8 by 11: printouts ---------- */
+.g-stop, .g-sset, .g-slayers, .g-sdtools { gap: 0 14px; flex-wrap: wrap; }
+.room .g-stop input#rm-sname { width: calc(var(--g) * 6); }
+.room .g-sset input:not([type=checkbox]) { width: calc(var(--g) * 2); text-align: center; padding: 0 2px; }
+.g-slayers label, .g-sset label { display: inline-flex; align-items: center; gap: 4px; }
+.g-slayers .g-tabs button.on, .g-sset .g-tabs button.on, .g-sdtools .g-tabs button.on, .g-stags button.on { text-decoration: underline; text-underline-offset: 3px; }
+.g-sdtools input[type=color] { width: var(--g); height: var(--g); padding: 0; border: 0; background: none; }
+.g-sswatch { display: flex; flex-wrap: wrap; max-width: calc(var(--g) * 30); margin-bottom: var(--g); }
+.g-sswatch button { width: var(--g); height: var(--g); padding: 0; box-shadow: inset 1px 1px 0 rgba(0,0,0,.08); }
+.g-swork { display: flex; flex-wrap: wrap; gap: var(--g) calc(var(--g) * 2); align-items: flex-start; margin-top: var(--g); }
+.g-paper { position: relative; flex: none; background: #fff; box-shadow: 0 0 0 1px #bbb, 3px 3px 0 rgba(0,0,0,.06); }
+.g-paper > i { position: absolute; box-sizing: border-box; cursor: pointer; }
+.g-paper.lines > i { box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.g-paper:not(.lines) > i:empty { box-shadow: inset 0 0 0 1px rgba(0,0,0,.05); }
+.g-paper > i img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+.g-paper.pixel > i img { image-rendering: pixelated; }
+.g-paper.nopics > i img { visibility: hidden; }
+.g-paper > i.over { background: #f1f1f1; box-shadow: inset 0 0 0 2px #000; }
+.g-paper > i.ask { box-shadow: inset 0 0 0 2px #000; }
+.g-sdraw { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; z-index: 2; }
+.g-paper.drawing .g-sdraw { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.g-scap { position: absolute; display: flex; justify-content: space-between; font-size: 9px; line-height: 1.2; color: #777; text-transform: lowercase; pointer-events: none; }
+.g-scap b { font-weight: 400; }
+.g-sside { width: calc(var(--g) * 14); max-width: 100%; }
+.g-stags { flex-wrap: wrap; gap: 0 12px; }
+.g-sside .g-row { flex-wrap: wrap; gap: 0 12px; }
+.g-sthings { display: grid; grid-template-columns: repeat(auto-fill, calc(var(--g) * 2)); max-height: calc(var(--g) * 18); overflow-y: auto; margin: 0 0 var(--g); }
+.g-sthings button { width: calc(var(--g) * 2); height: calc(var(--g) * 2); padding: 3px; background: #fff; box-shadow: inset 1px 1px 0 var(--gl); cursor: grab; }
+.g-sthings button img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.g-sthings button.used { opacity: .35; }
+.g-sthings button.on { box-shadow: inset 0 0 0 2px #000; }
+@media (max-width: 700px) { .g-sside { width: 100%; } }
+/* printing: only the page, at real size */
+#rm-printout { display: none; }
+@media print {
+  @page { size: letter; margin: 0; }
+  html, body { background: #fff !important; }
+  body > *:not(#rm-printout) { display: none !important; }
+  #rm-printout { display: block !important; }
+  #rm-printout img { width: 8.5in; height: 11in; display: block; }
+}
