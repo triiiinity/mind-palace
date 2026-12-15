@@ -24,6 +24,7 @@ const MENU = [
   ["fitness", "fitness", "walk"],
   ["order", "order of operations", "steps"],
   ["grids", "grids", "grids"],
+  ["pixel", "pixel art", "pixel"],
   ["picker", "color picker", "drop"],
   ["bank", "color bank", "swatches"],
   ["images", "images", "image"],
@@ -50,6 +51,7 @@ const MENU_ICONS = {
   steps: `<path d="M3 11.5h3v-3h3v-3h3v-3"/>`,
   flag: `<path d="M4 13V2.5M4 3h7.5l-1.5 2.5 1.5 2.5H4"/>`,
   walk: `<circle cx="8" cy="3" r="1.2"/><path d="M7.5 5.5 6 9l2 1.5L7 13.5M7.5 5.5l2 2.5 2 .5M6.5 7l-2 1.5M6 9l-2 4"/>`,
+  pixel: `<path d="M3 3h3v3H3zM9 3h3v3H9zM6 6h3v3H6zM3 9h3v3H3zM9 9h3v3H9z" fill="currentColor" stroke="none"/>`,
   key: `<circle cx="5" cy="7.5" r="2.5"/><path d="M7.5 7.5h5.5M11 7.5v2M12.5 7.5v1.5"/>`,
   grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
 };

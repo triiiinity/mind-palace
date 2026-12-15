@@ -273,7 +273,7 @@
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
   const PAGE_LIST = [["home", "home"], ["collection", "collection"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
-    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["save", "save code"], ["star", "today's stars"]];
+    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
   const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "picker", progress: "order", notes: "home",
@@ -332,7 +332,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -1772,7 +1772,7 @@
 
   function exportData() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null) };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels };
   }
 
   function exportAll() {
@@ -1803,6 +1803,7 @@
     if (d.grids) { pieces = merge(pieces, d.grids, "id"); store.set("grids", pieces); }
     if (d.things) { things = merge(things, d.things, "id"); dedupeThings(); store.set("things", things); }
     if (d.birth && !store.get("birth", null)) store.set("birth", d.birth);
+    if (d.pixels) { pixels = merge(pixels, d.pixels, "id"); store.set("pixels", pixels); }
     if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
@@ -4187,6 +4188,359 @@
     });
   }
 
+
+  /* ============================================================
+     PIXEL: make pixel art.
+     Left: the board (16 to 64 pixels square) and your colors: a color wheel,
+     a color code box, the colors you just used, and your color bank.
+     Right: a reference picture to look at while you draw: paste a link, or
+     use a picture you saved, one of your things, or a file. Zoom way in to
+     see someone else's pixels; "trace" puts it faintly under your board.
+     Every piece saves by itself (and online under your save code).
+     ============================================================ */
+  let pixels = store.get("pixels", []);              // {id, name, w, h, px: ["#rrggbb" or "" per pixel], updated}
+  let pxState = store.get("pixelState", { cur: "", color: "#222222", tool: "pen", mirror: false, grid: true, recent: [], ref: null, trace: false, traceA: 0.35 });
+  const savePx = () => { store.set("pixels", pixels); store.set("pixelState", pxState); cloudSoon(); };
+  const newPixelPiece = (n, from) => ({ id: uid().replace(/[^a-z0-9]/g, ""), name: from ? from.name + " copy" : "pixel " + (pixels.length + 1), w: from ? from.w : n, h: from ? from.h : n,
+    px: from ? from.px.slice() : Array(n * n).fill(""), updated: new Date().toISOString() });
+  // colors: hex <-> hue/saturation/brightness
+  const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  function hsvToHex(h, s, v) {
+    const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+    return toHex(f(5) * 255, f(3) * 255, f(1) * 255);
+  }
+  function hexToHsv(hex) {
+    const [r, g, b] = hexRgb(hex).map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: (h * 60 + 360) % 360, s: mx ? d / mx : 0, v: mx };
+  }
+  let pxRefImg = null, pxRefUrl = "";                 // the reference picture on screen
+
+  function showPixel() {
+    const v = $("rm-view"), G = GRID_SIZE;
+    if (!pixels.length) { pixels.push(newPixelPiece(32)); pxState.cur = pixels[0].id; savePx(); }
+    let pc = pixels.find((x) => x.id === pxState.cur) || pixels[pixels.length - 1];
+    pxState.cur = pc.id;
+    const undo = [], redo = [];
+    const bank = [...new Set(byHue([...new Set(colors.map((c) => c.hex))].map((hex) => ({ hex }))).map((c) => c.hex))];
+    v.innerHTML = `
+      <div class="g-row g-ptop">
+        <select id="rm-xpick" aria-label="your pixel art">${pixels.map((x) => `<option value="${x.id}"${x.id === pc.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <input id="rm-xname" value="${esc(pc.name)}" aria-label="name">
+        <span class="rm-why">${pc.w} × ${pc.h}</span>
+        <span class="g-xnew">new <select id="rm-xsize" aria-label="size of a new piece">${[16, 24, 32, 48, 64].map((n) => `<option value="${n}"${n === 32 ? " selected" : ""}>${n} × ${n}</option>`).join("")}</select><button type="button" id="rm-xnew">+</button></span>
+        <button type="button" id="rm-xcopy">copy</button>
+        <button type="button" id="rm-xpng">download</button>
+        <button type="button" id="rm-xthing">add to collection</button>
+        <button type="button" id="rm-xdel" class="rm-why">delete</button>
+      </div>
+      <div class="g-pwork">
+        <div class="g-pleft">
+          <div class="g-row g-ptools">
+            <span class="g-tabs">${[["pen", "pen"], ["erase", "eraser"], ["fill", "fill"], ["drop", "pick color"]].map(([k, l]) => `<button type="button" data-xtool="${k}">${l}</button>`).join("")}</span>
+            <button type="button" id="rm-xmirror" title="draw on both sides at once">mirror</button>
+            <button type="button" id="rm-xgrid">grid</button>
+            <button type="button" id="rm-xundo">undo</button><button type="button" id="rm-xredo">redo</button>
+            <button type="button" id="rm-xclear" class="rm-why">clear</button>
+          </div>
+          <div class="g-pboard"><canvas id="rm-xboard"></canvas></div>
+          <div class="g-pcolor">
+            <canvas id="rm-xwheel" width="196" height="196" aria-label="color wheel"></canvas>
+            <div class="g-pcolorside">
+              <div class="g-row"><i class="g-pnow" id="rm-xnow"></i><input id="rm-xhex" value="${esc(pxState.color)}" aria-label="color code" spellcheck="false"></div>
+              <div class="g-row"><span class="rm-why">light</span><input type="range" id="rm-xval" min="0" max="100"></div>
+              <div class="g-row rm-why">just used</div>
+              <div class="g-pswatches" id="rm-xrecent"></div>
+            </div>
+          </div>
+          ${bank.length ? `<div class="g-row rm-why">color bank</div><div class="g-pswatches g-pbank">${bank.map((h) => `<button type="button" data-xc="${esc(h)}" style="background:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
+        </div>
+        <div class="g-pright">
+          <div class="g-row g-tabs" id="rm-xreftabs">${[["link", "link"], ["saved", "saved pictures"], ["things", "collection"], ["file", "a file"]].map(([k, l]) => `<button type="button" data-xref="${k}">${l}</button>`).join("")}</div>
+          <div id="rm-xrefsrc"></div>
+          <div class="g-pref" id="rm-xref"><p class="rm-empty">a reference picture goes here.</p></div>
+          <div class="g-row g-prefctl">
+            <button type="button" data-xz="-1" aria-label="zoom out">−</button><button type="button" data-xz="0">fit</button><button type="button" data-xz="1" aria-label="zoom in">+</button>
+            <button type="button" id="rm-xrefdrop" title="click the picture to take its color">pick color</button>
+            <label class="rm-why"><input type="checkbox" id="rm-xtrace"${pxState.trace ? " checked" : ""}> trace</label>
+            <input type="range" id="rm-xtraceA" min="10" max="80" value="${Math.round(pxState.traceA * 100)}" aria-label="how faint the tracing is">
+          </div>
+        </div>
+      </div>`;
+
+    /* ---- the board ---- */
+    const board = $("rm-xboard"), bctx = board.getContext("2d");
+    let cell = 1;
+    const sizeBoard = () => {
+      const room = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 17 * G : 0), 20 * G);
+      cell = Math.max(4, Math.floor(room / pc.w));
+      board.width = pc.w * cell; board.height = pc.h * cell;
+      drawBoard();
+    };
+    const drawBoard = () => {
+      const W = board.width, H = board.height;
+      bctx.clearRect(0, 0, W, H);
+      // see-through shows as a soft checkerboard
+      for (let y = 0; y < pc.h; y++) for (let x = 0; x < pc.w; x++) { bctx.fillStyle = (x + y) % 2 ? "#f3f3f3" : "#ffffff"; bctx.fillRect(x * cell, y * cell, cell, cell); }
+      if (pxState.trace && pxRefImg && pxRefImg.complete && pxRefImg.naturalWidth) {
+        const k = Math.min(W / pxRefImg.naturalWidth, H / pxRefImg.naturalHeight), w = pxRefImg.naturalWidth * k, h = pxRefImg.naturalHeight * k;
+        bctx.globalAlpha = pxState.traceA; bctx.imageSmoothingEnabled = true; bctx.drawImage(pxRefImg, (W - w) / 2, (H - h) / 2, w, h); bctx.globalAlpha = 1;
+      }
+      pc.px.forEach((c, i) => { if (c) { bctx.fillStyle = c; bctx.fillRect((i % pc.w) * cell, Math.floor(i / pc.w) * cell, cell, cell); } });
+      if (pxState.grid && cell >= 6) {
+        bctx.strokeStyle = "rgba(0,0,0,.08)"; bctx.lineWidth = 1; bctx.beginPath();
+        for (let x = 1; x < pc.w; x++) { bctx.moveTo(x * cell + 0.5, 0); bctx.lineTo(x * cell + 0.5, H); }
+        for (let y = 1; y < pc.h; y++) { bctx.moveTo(0, y * cell + 0.5); bctx.lineTo(W, y * cell + 0.5); }
+        bctx.stroke();
+      }
+      if (pxState.mirror) { bctx.strokeStyle = "rgba(0,0,0,.35)"; bctx.beginPath(); bctx.moveTo(W / 2 + 0.5, 0); bctx.lineTo(W / 2 + 0.5, H); bctx.stroke(); }
+    };
+    const touch = () => { pc.updated = new Date().toISOString(); savePx(); };
+    const setPx = (x, y, c) => {
+      const put = (xx) => { if (xx >= 0 && xx < pc.w && y >= 0 && y < pc.h) pc.px[y * pc.w + xx] = c; };
+      put(x); if (pxState.mirror) put(pc.w - 1 - x);
+    };
+    const fill = (x, y, c) => {
+      const from = pc.px[y * pc.w + x];
+      if (from === c) return;
+      const q = [[x, y]], seen = new Set();
+      while (q.length) {
+        const [a, b] = q.pop(), i = b * pc.w + a;
+        if (a < 0 || b < 0 || a >= pc.w || b >= pc.h || seen.has(i) || pc.px[i] !== from) continue;
+        seen.add(i); pc.px[i] = c;
+        q.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]);
+      }
+    };
+    const cellAt = (e) => { const r = board.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * pc.w), Math.floor((e.clientY - r.top) / r.height * pc.h)]; };
+    let down = false, last = null;
+    const line = (a, b, c) => {     // every pixel between two points, so fast strokes don't leave gaps
+      let [x0, y0] = a; const [x1, y1] = b, dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      for (;;) { setPx(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+    };
+    board.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const [x, y] = cellAt(e);
+      if (x < 0 || y < 0 || x >= pc.w || y >= pc.h) return;
+      if (pxState.tool === "drop") { const c = pc.px[y * pc.w + x]; if (c) setColor(c); return; }
+      undo.push(pc.px.slice()); if (undo.length > 80) undo.shift(); redo.length = 0;
+      if (pxState.tool === "fill") { fill(x, y, pxState.color); useColor(); drawBoard(); touch(); return; }
+      down = true; last = [x, y];
+      board.setPointerCapture(e.pointerId);
+      setPx(x, y, pxState.tool === "erase" ? "" : pxState.color); drawBoard();
+    });
+    board.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      const p = cellAt(e);
+      line(last, p, pxState.tool === "erase" ? "" : pxState.color); last = p; drawBoard();
+    });
+    const up = () => { if (!down) return; down = false; if (pxState.tool === "pen") useColor(); touch(); };
+    board.addEventListener("pointerup", up); board.addEventListener("pointercancel", up);
+    $("rm-xundo").addEventListener("click", () => { if (!undo.length) return; redo.push(pc.px.slice()); pc.px = undo.pop(); drawBoard(); touch(); });
+    $("rm-xredo").addEventListener("click", () => { if (!redo.length) return; undo.push(pc.px.slice()); pc.px = redo.pop(); drawBoard(); touch(); });
+    const clr = $("rm-xclear");
+    clr.addEventListener("click", () => { if (!confirmTwice(clr, "clear?")) return; undo.push(pc.px.slice()); pc.px = Array(pc.w * pc.h).fill(""); drawBoard(); touch(); });
+    const markTools = () => {
+      v.querySelectorAll("[data-xtool]").forEach((b) => b.classList.toggle("on", b.dataset.xtool === pxState.tool));
+      $("rm-xmirror").classList.toggle("on", !!pxState.mirror); $("rm-xgrid").classList.toggle("on", !!pxState.grid);
+      board.style.cursor = pxState.tool === "drop" ? "copy" : "crosshair";
+    };
+    v.querySelectorAll("[data-xtool]").forEach((b) => b.addEventListener("click", () => { pxState.tool = b.dataset.xtool; savePx(); markTools(); }));
+    $("rm-xmirror").addEventListener("click", () => { pxState.mirror = !pxState.mirror; savePx(); markTools(); drawBoard(); });
+    $("rm-xgrid").addEventListener("click", () => { pxState.grid = !pxState.grid; savePx(); markTools(); drawBoard(); });
+    // keys: b pen, e eraser, g fill, i pick color, ctrl/cmd z undo (shift: redo)
+    const keys = (e) => {
+      if (root.dataset.page !== "pixel") return document.removeEventListener("keydown", keys);
+      if (/input|select|textarea/i.test(e.target.tagName)) return;
+      const k = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); $(e.shiftKey ? "rm-xredo" : "rm-xundo").click(); return; }
+      const t = { b: "pen", e: "erase", g: "fill", i: "drop" }[k];
+      if (t) { pxState.tool = t; savePx(); markTools(); }
+    };
+    document.addEventListener("keydown", keys);
+
+    /* ---- colors ---- */
+    const wheel = $("rm-xwheel"), wctx = wheel.getContext("2d", { willReadFrequently: true });
+    let hsv = hexToHsv(pxState.color);
+    const drawWheel = () => {
+      const N = wheel.width, R0 = N / 2, im = wctx.createImageData(N, N);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const dx = x - R0 + 0.5, dy = y - R0 + 0.5, r = Math.hypot(dx, dy), i = (y * N + x) * 4;
+        if (r > R0) continue;
+        const [cr, cg, cb] = hexRgb(hsvToHex((Math.atan2(dy, dx) / Math.PI * 180 + 360) % 360, Math.min(1, r / R0), 1));     // the wheel always shows full color; "light" sets how dark
+        im.data[i] = cr; im.data[i + 1] = cg; im.data[i + 2] = cb; im.data[i + 3] = r > R0 - 1 ? 255 * (R0 - r) : 255;
+      }
+      wctx.putImageData(im, 0, 0);
+      // where the color is
+      const a = hsv.h * Math.PI / 180, rr = hsv.s * R0;
+      wctx.strokeStyle = "#000"; wctx.lineWidth = 2;
+      wctx.beginPath(); wctx.arc(R0 + Math.cos(a) * rr, R0 + Math.sin(a) * rr, 5, 0, Math.PI * 2); wctx.stroke();
+    };
+    const showColor = () => {
+      $("rm-xnow").style.background = pxState.color;
+      if (document.activeElement !== $("rm-xhex")) $("rm-xhex").value = pxState.color;
+      $("rm-xval").value = Math.round(hsv.v * 100);
+      v.querySelectorAll("[data-xc]").forEach((b) => b.classList.toggle("on", b.dataset.xc === pxState.color));
+    };
+    const setColor = (hex, fromWheel) => {
+      pxState.color = hex.toLowerCase();
+      if (!fromWheel) hsv = hexToHsv(pxState.color);
+      if (pxState.tool === "erase" || pxState.tool === "drop") pxState.tool = "pen";
+      savePx(); drawWheel(); showColor(); markTools();
+    };
+    const useColor = () => {      // the colors you've been drawing with, newest first
+      pxState.recent = [pxState.color].concat((pxState.recent || []).filter((c) => c !== pxState.color)).slice(0, 16);
+      drawRecent();
+    };
+    const drawRecent = () => {
+      $("rm-xrecent").innerHTML = (pxState.recent || []).map((h) => `<button type="button" data-xc="${esc(h)}" style="background:${esc(h)}" title="${esc(h)}"></button>`).join("");
+      $("rm-xrecent").querySelectorAll("[data-xc]").forEach((b) => b.addEventListener("click", () => setColor(b.dataset.xc)));
+      showColor();
+    };
+    let wdown = false;
+    const wheelPick = (e) => {
+      const r = wheel.getBoundingClientRect(), N = wheel.width, k = N / r.width;
+      const dx = (e.clientX - r.left) * k - N / 2, dy = (e.clientY - r.top) * k - N / 2;
+      hsv = { h: (Math.atan2(dy, dx) / Math.PI * 180 + 360) % 360, s: Math.min(1, Math.hypot(dx, dy) / (N / 2)), v: hsv.v || 0.01 };
+      setColor(hsvToHex(hsv.h, hsv.s, hsv.v), true);
+    };
+    wheel.addEventListener("pointerdown", (e) => { wdown = true; wheel.setPointerCapture(e.pointerId); if (hsv.v < 0.2) hsv.v = 1; wheelPick(e); });
+    wheel.addEventListener("pointermove", (e) => { if (wdown) wheelPick(e); });
+    wheel.addEventListener("pointerup", () => { wdown = false; });
+    $("rm-xval").addEventListener("input", (e) => { hsv.v = +e.target.value / 100; setColor(hsvToHex(hsv.h, hsv.s, hsv.v), true); });
+    $("rm-xhex").addEventListener("input", (e) => {
+      let t = e.target.value.trim().replace(/^#?/, "#");
+      if (/^#[0-9a-f]{3}$/i.test(t)) t = "#" + t.slice(1).split("").map((c) => c + c).join("");
+      if (/^#[0-9a-f]{6}$/i.test(t)) setColor(t);
+    });
+    v.querySelectorAll(".g-pbank [data-xc]").forEach((b) => b.addEventListener("click", () => setColor(b.dataset.xc)));
+
+    /* ---- your pieces ---- */
+    $("rm-xpick").addEventListener("change", (e) => { pxState.cur = e.target.value; savePx(); showPixel(); });
+    $("rm-xname").addEventListener("change", (e) => { pc.name = e.target.value.trim() || pc.name; touch(); showPixel(); });
+    $("rm-xnew").addEventListener("click", () => { const p = newPixelPiece(+$("rm-xsize").value); pixels.push(p); pxState.cur = p.id; savePx(); showPixel(); });
+    $("rm-xcopy").addEventListener("click", () => { const p = newPixelPiece(0, pc); pixels.push(p); pxState.cur = p.id; savePx(); showPixel(); });
+    const del = $("rm-xdel");
+    del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; pixels = pixels.filter((x) => x !== pc); pxState.cur = pixels.length ? pixels[pixels.length - 1].id : ""; savePx(); showPixel(); });
+    // a picture of it: each pixel made big and sharp (about 1000 pixels wide), see-through where empty
+    const render = (scale) => {
+      const cv = document.createElement("canvas"); cv.width = pc.w * scale; cv.height = pc.h * scale;
+      const c = cv.getContext("2d");
+      pc.px.forEach((h, i) => { if (h) { c.fillStyle = h; c.fillRect((i % pc.w) * scale, Math.floor(i / pc.w) * scale, scale, scale); } });
+      return cv;
+    };
+    const fname = () => (pc.name || "pixel").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") || "pixel";
+    $("rm-xpng").addEventListener("click", () => { const a = document.createElement("a"); a.href = render(Math.max(1, Math.floor(1024 / pc.w))).toDataURL("image/png"); a.download = fname() + ".png"; a.click(); });
+    // into the collection, as a thing: its pixel version is your pixels exactly
+    $("rm-xthing").addEventListener("click", async (e) => {
+      const btn = e.target; btn.textContent = "adding…";
+      const s48 = document.createElement("canvas"); s48.width = s48.height = PIXELS;
+      const k = pc.w <= PIXELS ? Math.floor(PIXELS / Math.max(pc.w, pc.h)) : PIXELS / Math.max(pc.w, pc.h);
+      const c48 = s48.getContext("2d"); c48.imageSmoothingEnabled = false;
+      c48.drawImage(render(1), (PIXELS - pc.w * k) / 2, (PIXELS - pc.h * k) / 2, pc.w * k, pc.h * k);
+      let r = 0, g = 0, b = 0, n = 0;
+      pc.px.forEach((h) => { if (h) { const q = hexRgb(h); r += q[0]; g += q[1]; b += q[2]; n++; } });
+      const big = render(Math.max(1, Math.floor(700 / pc.w))), blob = await canvasBlob(big);
+      const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: pc.name, date: dayOf(Date.now()), tags: ["my pixel art"], pixel: s48.toDataURL("image/png"),
+        color: n ? toHex(r / n, g / n, b / n) : "#808080", tol: 40, cutBy: "prepared", px: PIXEL_STYLE, made: pc.id };
+      await thingPut(t.id, "c", blob); await thingPut(t.id, "o", blob);
+      things.push(t); saveThings();
+      btn.textContent = "added ✓"; setTimeout(() => { btn.textContent = "add to collection"; }, 1500);
+    });
+
+    /* ---- the reference picture ---- */
+    const refBox = $("rm-xref");
+    let z = 1, ox = 0, oy = 0, refDrop = false;
+    const place = () => { if (pxRefImg) { pxRefImg.style.transform = `translate(${ox}px, ${oy}px) scale(${z})`; pxRefImg.style.imageRendering = z > 2 ? "pixelated" : "auto"; } };
+    const fit = () => {
+      if (!pxRefImg || !pxRefImg.naturalWidth) return;
+      const W = refBox.clientWidth, H = refBox.clientHeight;
+      z = Math.min(W / pxRefImg.naturalWidth, H / pxRefImg.naturalHeight);
+      ox = (W - pxRefImg.naturalWidth * z) / 2; oy = (H - pxRefImg.naturalHeight * z) / 2; place();
+    };
+    const zoomAt = (f, cx, cy) => {
+      const r = refBox.getBoundingClientRect(), px = cx == null ? r.width / 2 : cx - r.left, py = cy == null ? r.height / 2 : cy - r.top;
+      const nz = Math.max(0.05, Math.min(80, z * f));
+      ox = px - (px - ox) * nz / z; oy = py - (py - oy) * nz / z; z = nz; place();
+    };
+    const showRef = (src, keep) => {
+      pxRefUrl = src;
+      if (keep) { pxState.ref = keep; savePx(); }
+      refBox.innerHTML = `<p class="rm-empty">loading…</p>`;
+      const img = new Image();
+      img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer"; img.draggable = false;
+      img.onload = () => { refBox.innerHTML = ""; refBox.appendChild(img); pxRefImg = img; fit(); drawBoard(); };
+      img.onerror = () => {      // some sites don't allow color reading: show it anyway (no color picking from it)
+        const plain = new Image(); plain.referrerPolicy = "no-referrer"; plain.draggable = false;
+        plain.onload = () => { refBox.innerHTML = ""; refBox.appendChild(plain); pxRefImg = plain; plain.dataset.noread = "1"; fit(); drawBoard(); };
+        plain.onerror = () => { refBox.innerHTML = `<p class="rm-empty">that picture didn't load. try another link.</p>`; };
+        plain.src = src;
+      };
+      img.src = src;
+    };
+    const refSrc = $("rm-xrefsrc");
+    const refTab = async (k) => {
+      v.querySelectorAll("[data-xref]").forEach((b) => b.classList.toggle("on", b.dataset.xref === k));
+      if (k === "link") {
+        refSrc.innerHTML = `<form class="g-bar" id="rm-xlink"><input placeholder="paste a picture's link" aria-label="picture link"><button type="submit">show</button></form>`;
+        $("rm-xlink").addEventListener("submit", (e) => { e.preventDefault(); const u = e.target.querySelector("input").value.trim(); if (u) showRef(u, { kind: "link", src: u }); });
+      } else if (k === "saved") {
+        const saved = collection.filter((w) => w.img || w.thumb).slice().reverse();
+        refSrc.innerHTML = `<div class="g-prefpick">${saved.map((w, i) => `<button type="button" data-i="${i}" title="${esc(w.title || "")}"><img src="${esc(w.thumb || w.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("") || `<p class="rm-empty">nothing saved yet.</p>`}</div>`;
+        refSrc.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { const w = saved[+b.dataset.i]; showRef(w.img || w.thumb, { kind: "link", src: w.img || w.thumb }); }));
+      } else if (k === "things") {
+        refSrc.innerHTML = `<div class="g-prefpick">${things.map((t) => `<button type="button" data-t="${t.id}" title="${esc(t.title)}"><img src="${esc(t.pixel)}" alt=""></button>`).join("") || `<p class="rm-empty">nothing in your collection yet.</p>`}</div>`;
+        refSrc.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", async () => { const t = things.find((x) => x.id === b.dataset.t); const u = await cutUrl(t); if (u) showRef(u, { kind: "thing", id: t.id }); }));
+      } else {
+        refSrc.innerHTML = `<label class="g-upload">choose a picture<input type="file" accept="image/*" hidden id="rm-xfile"></label> <span class="rm-why">just for now (not saved)</span>`;
+        $("rm-xfile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) showRef(URL.createObjectURL(f), null); });
+      }
+    };
+    v.querySelectorAll("[data-xref]").forEach((b) => b.addEventListener("click", () => refTab(b.dataset.xref)));
+    // look around: scroll or pinch to zoom, drag to move
+    refBox.addEventListener("wheel", (e) => { if (!pxRefImg) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+    const pts = new Map(); let pinch = null, drag = null;
+    refBox.addEventListener("pointerdown", (e) => {
+      if (!pxRefImg) return;
+      if (refDrop) {     // take the color under your finger / mouse
+        if (pxRefImg.dataset.noread) { $("rm-xrefdrop").textContent = "can't read this one"; return; }
+        const r = pxRefImg.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * pxRefImg.naturalWidth), y = Math.floor((e.clientY - r.top) / r.height * pxRefImg.naturalHeight);
+        try {
+          const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+          const c = cv.getContext("2d"); c.drawImage(pxRefImg, x, y, 1, 1, 0, 0, 1, 1);
+          const d = c.getImageData(0, 0, 1, 1).data;
+          if (d[3] > 100) setColor(toHex(d[0], d[1], d[2]));
+        } catch (err) { $("rm-xrefdrop").textContent = "can't read this one"; }
+        refDrop = false; $("rm-xrefdrop").classList.remove("on"); refBox.style.cursor = "";
+        return;
+      }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); refBox.setPointerCapture(e.pointerId);
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; drag = null; }
+      else drag = { x: e.clientX, y: e.clientY, ox, oy };
+    });
+    refBox.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(d / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch.d = d; }
+      else if (drag) { ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; place(); }
+    });
+    const rup = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+    refBox.addEventListener("pointerup", rup); refBox.addEventListener("pointercancel", rup);
+    v.querySelectorAll("[data-xz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.xz; if (!d) fit(); else zoomAt(d > 0 ? 1.5 : 1 / 1.5); }));
+    $("rm-xrefdrop").addEventListener("click", (e) => { refDrop = !refDrop; e.target.textContent = "pick color"; e.target.classList.toggle("on", refDrop); refBox.style.cursor = refDrop ? "copy" : ""; });
+    $("rm-xtrace").addEventListener("change", (e) => { pxState.trace = e.target.checked; savePx(); drawBoard(); });
+    $("rm-xtraceA").addEventListener("input", (e) => { pxState.traceA = +e.target.value / 100; savePx(); drawBoard(); });
+
+    // start: the reference you had last time
+    refTab(pxState.ref && pxState.ref.kind === "thing" ? "things" : pxState.ref ? "link" : "saved");
+    if (pxState.ref && pxState.ref.kind === "link") showRef(pxState.ref.src);
+    else if (pxState.ref && pxState.ref.kind === "thing") { const t = things.find((x) => x.id === pxState.ref.id); if (t) cutUrl(t).then((u) => { if (u) showRef(u); }); }
+    else if (pxRefImg && pxRefUrl) showRef(pxRefUrl);
+    sizeBoard(); drawWheel(); drawRecent(); markTools();
+    window.onresize = () => { if (root.dataset.page === "pixel") { sizeBoard(); fit(); } };
+  }
+
   /* ============================================================
      GRIDS: plan a grid piece square by square.
      The canvas (in inches), how many columns and rows, then tap a
@@ -4339,7 +4693,7 @@
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
-  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth"];
+  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels"];
   async function pullCloud(since, force) {
     if (!share.code) return false;
     try {
