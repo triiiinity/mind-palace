@@ -608,3 +608,8 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
   .g-pcolor { flex-wrap: wrap; }
   .g-pbank { width: 100%; }
 }
+/* pixel art: any size */
+.room input#rm-xw.rm-x, .room input#rm-xh.rm-x, #rm-xw, #rm-xh { width: calc(var(--g) * 2); text-align: center; padding: 0 2px; }
+.g-xnew button { width: auto; padding: 0 8px; }
+.room .g-ptop select#rm-xsize { max-width: calc(var(--g) * 5); }
+.g-pleft { flex: 1 1 auto; min-width: 0; }

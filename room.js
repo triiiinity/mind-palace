@@ -4201,8 +4201,12 @@
   let pixels = store.get("pixels", []);              // {id, name, w, h, px: ["#rrggbb" or "" per pixel], updated}
   let pxState = store.get("pixelState", { cur: "", color: "#222222", tool: "pen", mirror: false, grid: true, recent: [], ref: null, trace: false, traceA: 0.35 });
   const savePx = () => { store.set("pixels", pixels); store.set("pixelState", pxState); cloudSoon(); };
-  const newPixelPiece = (n, from) => ({ id: uid().replace(/[^a-z0-9]/g, ""), name: from ? from.name + " copy" : "pixel " + (pixels.length + 1), w: from ? from.w : n, h: from ? from.h : n,
-    px: from ? from.px.slice() : Array(n * n).fill(""), updated: new Date().toISOString() });
+  const newPixelPiece = (w, h, from) => ({ id: uid().replace(/[^a-z0-9]/g, ""), name: from ? from.name + " copy" : "pixel " + (pixels.length + 1), w: from ? from.w : w, h: from ? from.h : h,
+    px: from ? from.px.slice() : Array(w * h).fill(""), updated: new Date().toISOString() });
+  // sizes to start from: wide like a normal picture, tall, or square
+  const PX_SHAPES = [["wide 4:3", [[32, 24], [48, 36], [64, 48], [96, 72], [128, 96]]], ["wide 3:2", [[48, 32], [72, 48], [96, 64], [120, 80]]],
+    ["wide 16:9", [[64, 36], [96, 54], [128, 72], [160, 90]]], ["tall 3:4", [[24, 32], [48, 64], [72, 96]]], ["square", [[16, 16], [32, 32], [48, 48], [64, 64]]]];
+  const PX_MAX = 256;
   // colors: hex <-> hue/saturation/brightness
   const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
   function hsvToHex(h, s, v) {
@@ -4219,7 +4223,7 @@
 
   function showPixel() {
     const v = $("rm-view"), G = GRID_SIZE;
-    if (!pixels.length) { pixels.push(newPixelPiece(32)); pxState.cur = pixels[0].id; savePx(); }
+    if (!pixels.length) { pixels.push(newPixelPiece(64, 48)); pxState.cur = pixels[0].id; savePx(); }
     let pc = pixels.find((x) => x.id === pxState.cur) || pixels[pixels.length - 1];
     pxState.cur = pc.id;
     const undo = [], redo = [];
@@ -4228,8 +4232,9 @@
       <div class="g-row g-ptop">
         <select id="rm-xpick" aria-label="your pixel art">${pixels.map((x) => `<option value="${x.id}"${x.id === pc.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
         <input id="rm-xname" value="${esc(pc.name)}" aria-label="name">
-        <span class="rm-why">${pc.w} × ${pc.h}</span>
-        <span class="g-xnew">new <select id="rm-xsize" aria-label="size of a new piece">${[16, 24, 32, 48, 64].map((n) => `<option value="${n}"${n === 32 ? " selected" : ""}>${n} × ${n}</option>`).join("")}</select><button type="button" id="rm-xnew">+</button></span>
+        <span class="g-xnew">size <input id="rm-xw" type="number" min="1" max="${PX_MAX}" value="${pc.w}" aria-label="width in pixels"> × <input id="rm-xh" type="number" min="1" max="${PX_MAX}" value="${pc.h}" aria-label="height in pixels">
+          <select id="rm-xsize" aria-label="pick a shape"><option value="">shapes…</option><option value="ref">like the reference picture</option>${PX_SHAPES.map(([l, list]) => `<optgroup label="${l}">${list.map(([w, h]) => `<option value="${w}x${h}">${w} × ${h}</option>`).join("")}</optgroup>`).join("")}</select>
+          <button type="button" id="rm-xnew" title="start a new piece this size">new</button><button type="button" id="rm-xresize" title="make this piece this size (keeps what you drew, in the middle)">resize</button></span>
         <button type="button" id="rm-xcopy">copy</button>
         <button type="button" id="rm-xpng">download</button>
         <button type="button" id="rm-xthing">add to collection</button>
@@ -4273,8 +4278,9 @@
     const board = $("rm-xboard"), bctx = board.getContext("2d");
     let cell = 1;
     const sizeBoard = () => {
-      const room = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 17 * G : 0), 20 * G);
-      cell = Math.max(4, Math.floor(room / pc.w));
+      const wide = window.innerWidth >= 1100;
+      const roomW = $("rm-view").clientWidth - (wide ? 17 * G : 0), roomH = Math.max(12 * G, window.innerHeight - 5 * G);
+      cell = Math.max(2, Math.floor(Math.min(roomW / pc.w, (wide ? roomH : 1e9) / pc.h)));
       board.width = pc.w * cell; board.height = pc.h * cell;
       drawBoard();
     };
@@ -4296,6 +4302,7 @@
       }
       if (pxState.mirror) { bctx.strokeStyle = "rgba(0,0,0,.35)"; bctx.beginPath(); bctx.moveTo(W / 2 + 0.5, 0); bctx.lineTo(W / 2 + 0.5, H); bctx.stroke(); }
     };
+    const snap = () => ({ w: pc.w, h: pc.h, px: pc.px.slice() });
     const touch = () => { pc.updated = new Date().toISOString(); savePx(); };
     const setPx = (x, y, c) => {
       const put = (xx) => { if (xx >= 0 && xx < pc.w && y >= 0 && y < pc.h) pc.px[y * pc.w + xx] = c; };
@@ -4324,7 +4331,7 @@
       const [x, y] = cellAt(e);
       if (x < 0 || y < 0 || x >= pc.w || y >= pc.h) return;
       if (pxState.tool === "drop") { const c = pc.px[y * pc.w + x]; if (c) setColor(c); return; }
-      undo.push(pc.px.slice()); if (undo.length > 80) undo.shift(); redo.length = 0;
+      undo.push(snap()); if (undo.length > 80) undo.shift(); redo.length = 0;
       if (pxState.tool === "fill") { fill(x, y, pxState.color); useColor(); drawBoard(); touch(); return; }
       down = true; last = [x, y];
       board.setPointerCapture(e.pointerId);
@@ -4337,10 +4344,11 @@
     });
     const up = () => { if (!down) return; down = false; if (pxState.tool === "pen") useColor(); touch(); };
     board.addEventListener("pointerup", up); board.addEventListener("pointercancel", up);
-    $("rm-xundo").addEventListener("click", () => { if (!undo.length) return; redo.push(pc.px.slice()); pc.px = undo.pop(); drawBoard(); touch(); });
-    $("rm-xredo").addEventListener("click", () => { if (!redo.length) return; undo.push(pc.px.slice()); pc.px = redo.pop(); drawBoard(); touch(); });
+    const back = (o) => { const resized = o.w !== pc.w || o.h !== pc.h; pc.w = o.w; pc.h = o.h; pc.px = o.px; if (resized) { $("rm-xw").value = pc.w; $("rm-xh").value = pc.h; sizeBoard(); } else drawBoard(); touch(); };
+    $("rm-xundo").addEventListener("click", () => { if (!undo.length) return; redo.push(snap()); back(undo.pop()); });
+    $("rm-xredo").addEventListener("click", () => { if (!redo.length) return; undo.push(snap()); back(redo.pop()); });
     const clr = $("rm-xclear");
-    clr.addEventListener("click", () => { if (!confirmTwice(clr, "clear?")) return; undo.push(pc.px.slice()); pc.px = Array(pc.w * pc.h).fill(""); drawBoard(); touch(); });
+    clr.addEventListener("click", () => { if (!confirmTwice(clr, "clear?")) return; undo.push(snap()); pc.px = Array(pc.w * pc.h).fill(""); drawBoard(); touch(); });
     const markTools = () => {
       v.querySelectorAll("[data-xtool]").forEach((b) => b.classList.toggle("on", b.dataset.xtool === pxState.tool));
       $("rm-xmirror").classList.toggle("on", !!pxState.mirror); $("rm-xgrid").classList.toggle("on", !!pxState.grid);
@@ -4419,8 +4427,24 @@
     /* ---- your pieces ---- */
     $("rm-xpick").addEventListener("change", (e) => { pxState.cur = e.target.value; savePx(); showPixel(); });
     $("rm-xname").addEventListener("change", (e) => { pc.name = e.target.value.trim() || pc.name; touch(); showPixel(); });
-    $("rm-xnew").addEventListener("click", () => { const p = newPixelPiece(+$("rm-xsize").value); pixels.push(p); pxState.cur = p.id; savePx(); showPixel(); });
-    $("rm-xcopy").addEventListener("click", () => { const p = newPixelPiece(0, pc); pixels.push(p); pxState.cur = p.id; savePx(); showPixel(); });
+    const askSize = () => [$("rm-xw"), $("rm-xh")].map((i) => Math.max(1, Math.min(PX_MAX, Math.round(+i.value) || 1)));
+    $("rm-xsize").addEventListener("change", (e) => {
+      const val = e.target.value; e.target.value = ""; if (!val) return;
+      let w, h;
+      if (val === "ref" && !(pxRefImg && pxRefImg.naturalWidth)) return;
+      if (val === "ref") { w = Math.max(pc.w, pc.h, 64); h = Math.max(1, Math.round(w * pxRefImg.naturalHeight / pxRefImg.naturalWidth)); if (h > PX_MAX) { w = Math.max(1, Math.round(w * PX_MAX / h)); h = PX_MAX; } }
+      else [w, h] = val.split("x").map(Number);
+      $("rm-xw").value = w; $("rm-xh").value = h;
+    });
+    $("rm-xnew").addEventListener("click", () => { const [w, h] = askSize(); const p = newPixelPiece(w, h); pixels.push(p); pxState.cur = p.id; savePx(); showPixel(); });
+    $("rm-xresize").addEventListener("click", () => {
+      const [w, h] = askSize(); if (w === pc.w && h === pc.h) return;
+      undo.push(snap()); redo.length = 0;
+      const dx = Math.floor((w - pc.w) / 2), dy = Math.floor((h - pc.h) / 2), px = Array(w * h).fill("");
+      for (let y = 0; y < pc.h; y++) for (let x = 0; x < pc.w; x++) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < w && ny < h) px[ny * w + nx] = pc.px[y * pc.w + x]; }
+      pc.w = w; pc.h = h; pc.px = px; touch(); sizeBoard();
+    });
+    $("rm-xcopy").addEventListener("click", () => { const p = newPixelPiece(0, 0, pc); pixels.push(p); pxState.cur = p.id; savePx(); showPixel(); });
     const del = $("rm-xdel");
     del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; pixels = pixels.filter((x) => x !== pc); pxState.cur = pixels.length ? pixels[pixels.length - 1].id : ""; savePx(); showPixel(); });
     // a picture of it: each pixel made big and sharp (about 1000 pixels wide), see-through where empty
@@ -4431,7 +4455,7 @@
       return cv;
     };
     const fname = () => (pc.name || "pixel").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") || "pixel";
-    $("rm-xpng").addEventListener("click", () => { const a = document.createElement("a"); a.href = render(Math.max(1, Math.floor(1024 / pc.w))).toDataURL("image/png"); a.download = fname() + ".png"; a.click(); });
+    $("rm-xpng").addEventListener("click", () => { const a = document.createElement("a"); a.href = render(Math.max(1, Math.floor(1024 / Math.max(pc.w, pc.h)))).toDataURL("image/png"); a.download = fname() + ".png"; a.click(); });
     // into the collection, as a thing: its pixel version is your pixels exactly
     $("rm-xthing").addEventListener("click", async (e) => {
       const btn = e.target; btn.textContent = "adding…";
@@ -4441,7 +4465,7 @@
       c48.drawImage(render(1), (PIXELS - pc.w * k) / 2, (PIXELS - pc.h * k) / 2, pc.w * k, pc.h * k);
       let r = 0, g = 0, b = 0, n = 0;
       pc.px.forEach((h) => { if (h) { const q = hexRgb(h); r += q[0]; g += q[1]; b += q[2]; n++; } });
-      const big = render(Math.max(1, Math.floor(700 / pc.w))), blob = await canvasBlob(big);
+      const big = render(Math.max(1, Math.floor(700 / Math.max(pc.w, pc.h)))), blob = await canvasBlob(big);
       const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: pc.name, date: dayOf(Date.now()), tags: ["my pixel art"], pixel: s48.toDataURL("image/png"),
         color: n ? toHex(r / n, g / n, b / n) : "#808080", tol: 40, cutBy: "prepared", px: PIXEL_STYLE, made: pc.id };
       await thingPut(t.id, "c", blob); await thingPut(t.id, "o", blob);
