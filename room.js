@@ -5723,6 +5723,9 @@
       <div class="g-gwork">
         <div class="g-board" id="rm-gboard"></div>
         <div class="g-tools">
+          <div class="g-row"><span class="g-tabs"><button type="button" data-tool="square">square</button><button type="button" data-tool="bucket">bucket</button><button type="button" data-tool="erase">erase</button></span><button type="button" id="rm-gundo">undo</button></div>
+          <div class="g-row rm-why">working palette</div>
+          <div class="g-chalks g-gworkpal" id="rm-gworkpal"></div>
           <div class="g-gref">
             <div class="g-row g-tabs"><span class="rm-why">look at</span>${[["link", "a link"], ["saved", "saved pictures"], ["things", "collection"], ["file", "a file"]].map(([k, l]) => `<button type="button" data-gref="${k}">${l}</button>`).join("")}</div>
             <div id="rm-grefsrc"></div>
@@ -5733,7 +5736,6 @@
               <button type="button" id="rm-grefoff" class="rm-why">put away</button>
             </div>
           </div>
-          <div class="g-row"><span class="g-tabs"><button type="button" data-tool="square">square</button><button type="button" data-tool="bucket">bucket</button><button type="button" data-tool="erase">erase</button></span><button type="button" id="rm-gundo">undo</button></div>
           <div class="g-chalks" id="rm-gchalks">${CHALKS.map((row) => row.map((h) => `<button type="button" data-c="${h}" style="--c:${h}" title="chalk ${chalkName(h)}"></button>`).join("")).join("")}</div>
           ${more.length ? `<div class="g-row"><select id="rm-gmore" aria-label="more colors">${palettes.map((p) => `<option value="${p.id}"${p.id === morePick ? " selected" : ""}>${esc(p.name || "palette")}</option>`).join("")}${colors.length ? `<option value="bank"${morePick === "bank" ? " selected" : ""}>whole color bank</option>` : ""}</select></div>
           <div class="g-chalks g-gpal">${more.map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
@@ -5754,10 +5756,25 @@
       $("rm-gcell").textContent = `each ${+(pc.wIn / pc.cols).toFixed(2)}″ × ${+(pc.hIn / pc.rows).toFixed(2)}″`;
       drawUsed();
     };
+    const drawWork = () => {
+      const n = {};
+      pc.cells.forEach((c) => { if (c) n[c] = (n[c] || 0) + 1; });
+      const used = Object.keys(n).sort((a, b) => n[b] - n[a]);
+      const list = [...new Set([...used, ...(gridState.recent || [])])].slice(0, 30);
+      $("rm-gworkpal").innerHTML = list.map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(chalkName(h))}${n[h] ? " · " + n[h] + " squares" : ""}"></button>`).join("")
+        || `<span class="rm-why">colors you use show up here.</span>`;
+      markTools();
+    };
+    const useColor = (h) => {      // choosing a color: it goes in the working palette too
+      gridState.color = h; if (gridState.tool === "erase") gridState.tool = "square";
+      gridState.recent = [h, ...(gridState.recent || []).filter((x) => x !== h)].slice(0, 14);
+      savePieces(); drawWork();
+    };
     const drawUsed = () => {
       const n = {};
       pc.cells.forEach((c) => { if (c) n[c] = (n[c] || 0) + 1; });
       const left = pc.cells.filter((c) => !c).length;
+      if ($("rm-gworkpal")) drawWork();
       $("rm-gused").innerHTML = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([h, k]) => `<span><i style="background:${h}"></i>${k} <span class="rm-why">${chalkName(h)}</span></span>`).join("")
         + `<span class="rm-why">${left ? left + " empty" : "all filled"}</span>`;
     };
@@ -5802,9 +5819,10 @@
     window.addEventListener("pointerup", up); board.addEventListener("pointercancel", up);
     $("rm-gundo").addEventListener("click", () => { if (!undo.length) return; pc.cells = undo.pop(); touch(); drawBoard(); });
     v.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => { gridState.tool = b.dataset.tool; savePieces(); markTools(); }));
-    v.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => { gridState.color = b.dataset.c; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); }));
+    v.querySelectorAll(".g-tools [data-c]:not(.g-gworkpal [data-c])").forEach((b) => b.addEventListener("click", () => useColor(b.dataset.c)));
+    $("rm-gworkpal").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) useColor(b.dataset.c); });
     if ($("rm-gmore")) $("rm-gmore").addEventListener("change", (e) => { gridState.pal = e.target.value; savePieces(); showGrids(); });
-    $("rm-gcustom").addEventListener("input", (e) => { gridState.color = e.target.value; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); });
+    $("rm-gcustom").addEventListener("change", (e) => useColor(e.target.value));
     // the canvas size and how many squares: the colors you already put in stay where they are
     const resize = () => {
       const num = (id, d) => Math.max(1, Math.min(200, parseFloat($(id).value) || d));
@@ -5917,7 +5935,7 @@
           const cv = document.createElement("canvas"); cv.width = cv.height = 1;
           const c = cv.getContext("2d"); c.drawImage(refImg, x, y, 1, 1, 0, 0, 1, 1);
           const d = c.getImageData(0, 0, 1, 1).data;
-          if (d[3] > 100) { gridState.color = toHex(d[0], d[1], d[2]); if (gridState.tool === "erase") gridState.tool = "square"; $("rm-gcustom").value = gridState.color; savePieces(); markTools(); }
+          if (d[3] > 100) { useColor(toHex(d[0], d[1], d[2])); $("rm-gcustom").value = gridState.color; }
         } catch (err) { $("rm-grefdrop").textContent = "can't read this one"; }
         refDrop = false; $("rm-grefdrop").classList.remove("on"); refBox.style.cursor = "";
         return;

@@ -770,3 +770,4 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-hshow { position: absolute; left: 0; top: 0; z-index: 5; gap: 0 12px; flex-wrap: wrap; }
 .g-hshow button { color: #aaa; }
 .g-hshow button.on { color: var(--ink, #000); }
+.g-gworkpal { min-height: var(--g); }
