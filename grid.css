@@ -666,3 +666,10 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .room .rm-bank button.inpal { box-shadow: inset 0 0 0 2px #000, inset 0 0 0 4px #fff; position: relative; z-index: 1; }
 .g-palpick { max-width: calc(var(--g) * 7); }
 .g-ppal { margin-bottom: var(--g); }
+
+/* grids: a picture to look at while you work */
+.g-gref { margin-bottom: var(--g); }
+.g-gref .g-tabs { flex-wrap: wrap; gap: 0 12px; }
+.g-gpref { height: calc(var(--g) * 10); }
+.g-gref .g-prefctl { gap: 0 12px; }
+.g-gref .g-tabs button.on, .g-gref .g-prefctl button.on { text-decoration: underline; text-underline-offset: 3px; }

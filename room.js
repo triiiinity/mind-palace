@@ -2015,7 +2015,9 @@
   async function startCloud(box) {
     const items = [
       ...shuffle(palace.words).slice(0, 26).map((w) => ({ t: "word", text: w.label })),
-      ...shuffle(collection.filter((w) => w.thumb)).slice(0, 18).map((w) => ({ t: "pic", src: w.thumb })),
+      ...shuffle(collection.filter((w) => w.thumb && w.kind !== "grid")).slice(0, 18).map((w) => ({ t: "pic", src: w.thumb })),
+      // your grids that you saved to your pictures
+      ...shuffle(collection.filter((w) => w.kind === "grid" && w.thumb)).slice(0, 8).map((w) => ({ t: "pic", src: w.thumb })),
       ...shuffle(colors).slice(0, 14).map((c) => ({ t: "color", hex: c.hex })),
       ...mine.slice(0, 8).map((m) => ({ t: "word", text: m.name, big: true })),
       ...ideas.filter((i) => i.title).slice(0, 6).map((i) => ({ t: "word", text: i.title, italic: true })),
@@ -4964,11 +4966,16 @@
     let pc = pieces.find((x) => x.id === gridState.cur) || pieces[pieces.length - 1];
     gridState.cur = pc.id;
     const undo = [];
+    // more colors under the chalks: your palettes first, then the whole color bank (by hue)
+    let morePick = gridState.pal;
+    if (!palettes.some((p) => p.id === morePick) && !(morePick === "bank" && colors.length)) morePick = palettes.length ? palettes[0].id : colors.length ? "bank" : "";
+    const more = morePick === "bank" ? [...new Set(byHue([...new Set(colors.map((c) => c.hex))].map((hex) => ({ hex }))).map((c) => c.hex))]
+      : (palettes.find((p) => p.id === morePick) || { hexes: [] }).hexes;
     v.innerHTML = `
       <div class="g-row g-gtop">
         <select id="rm-gpick" aria-label="your grids">${pieces.map((x) => `<option value="${x.id}"${x.id === pc.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
         <input id="rm-gname" value="${esc(pc.name)}" aria-label="name">
-        <button type="button" id="rm-gnew">new</button><button type="button" id="rm-gcopy">copy</button><button type="button" id="rm-gpng">download</button><button type="button" id="rm-gdel" class="rm-why">delete</button>
+        <button type="button" id="rm-gnew">new</button><button type="button" id="rm-gcopy">copy</button><button type="button" id="rm-gsave" title="keep a picture of it with your saved pictures (it floats on home too)">${collection.some((w) => w.id === "gr-" + pc.id) ? "update picture" : "save to pictures"}</button><button type="button" id="rm-gpng">download</button><button type="button" id="rm-gdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-gsize">
         <label><input id="rm-gw" inputmode="numeric" value="${pc.wIn}">″ wide</label>
@@ -4980,12 +4987,21 @@
       <div class="g-gwork">
         <div class="g-board" id="rm-gboard"></div>
         <div class="g-tools">
+          <div class="g-gref">
+            <div class="g-row g-tabs"><span class="rm-why">look at</span>${[["link", "a link"], ["saved", "saved pictures"], ["things", "collection"], ["file", "a file"]].map(([k, l]) => `<button type="button" data-gref="${k}">${l}</button>`).join("")}</div>
+            <div id="rm-grefsrc"></div>
+            <div class="g-pref g-gpref" id="rm-gref" hidden></div>
+            <div class="g-row g-prefctl" id="rm-grefctl" hidden>
+              <button type="button" data-gz="-1" aria-label="zoom out">−</button><button type="button" data-gz="0">fit</button><button type="button" data-gz="1" aria-label="zoom in">+</button>
+              <button type="button" id="rm-grefdrop" title="click the picture to take its color">pick color</button>
+              <button type="button" id="rm-grefoff" class="rm-why">put away</button>
+            </div>
+          </div>
           <div class="g-row"><span class="g-tabs"><button type="button" data-tool="square">square</button><button type="button" data-tool="bucket">bucket</button><button type="button" data-tool="erase">erase</button></span><button type="button" id="rm-gundo">undo</button></div>
           <div class="g-chalks" id="rm-gchalks">${CHALKS.map((row) => row.map((h) => `<button type="button" data-c="${h}" style="--c:${h}" title="chalk ${chalkName(h)}"></button>`).join("")).join("")}</div>
-          <div class="g-row"><span class="rm-why">palette</span>${palPick("grids", gridState.pal)}</div>
-          ${(() => { const p = palettes.find((x) => x.id === gridState.pal); return p ? `<div class="g-chalks g-gpal">${p.hexes.map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""; })()}
+          ${more.length ? `<div class="g-row"><select id="rm-gmore" aria-label="more colors">${palettes.map((p) => `<option value="${p.id}"${p.id === morePick ? " selected" : ""}>${esc(p.name || "palette")}</option>`).join("")}${colors.length ? `<option value="bank"${morePick === "bank" ? " selected" : ""}>whole color bank</option>` : ""}</select></div>
+          <div class="g-chalks g-gpal">${more.map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
           <div class="g-row"><label class="rm-why">another color <input type="color" id="rm-gcustom" value="${/^#/.test(gridState.color) ? gridState.color : "#000000"}"></label></div>
-          ${colors.length ? `<div class="g-row rm-why">from the color bank</div><div class="g-chalks" id="rm-gbank">${[...new Set(colors.slice(-45).map((c) => c.hex))].map((h) => `<button type="button" data-c="${esc(h)}" style="--c:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : ""}
           <div class="g-row rm-why">used</div>
           <div class="g-used" id="rm-gused"></div>
         </div>
@@ -5051,7 +5067,7 @@
     $("rm-gundo").addEventListener("click", () => { if (!undo.length) return; pc.cells = undo.pop(); touch(); drawBoard(); });
     v.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => { gridState.tool = b.dataset.tool; savePieces(); markTools(); }));
     v.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => { gridState.color = b.dataset.c; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); }));
-    v.querySelector('[data-palfor="grids"]').addEventListener("change", (e) => { gridState.pal = e.target.value; savePieces(); showGrids(); });
+    if ($("rm-gmore")) $("rm-gmore").addEventListener("change", (e) => { gridState.pal = e.target.value; savePieces(); showGrids(); });
     $("rm-gcustom").addEventListener("input", (e) => { gridState.color = e.target.value; if (gridState.tool === "erase") gridState.tool = "square"; savePieces(); markTools(); });
     // the canvas size and how many squares: the colors you already put in stay where they are
     const resize = () => {
@@ -5070,9 +5086,9 @@
     $("rm-gcopy").addEventListener("click", () => { const p = newPiece(pc); pieces.push(p); gridState.cur = p.id; savePieces(); showGrids(); });
     const del = $("rm-gdel");
     del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; pieces = pieces.filter((x) => x !== pc); gridState.cur = pieces.length ? pieces[pieces.length - 1].id : ""; savePieces(); showGrids(); });
-    // a picture of the piece: 40 pixels to an inch, thin gray lines between the squares
-    $("rm-gpng").addEventListener("click", () => {
-      const px = 40, W = Math.round(pc.wIn * px), H = Math.round(pc.hIn * px);
+    // a picture of the piece: thin gray lines between the squares
+    const picture = (px) => {
+      const W = Math.round(pc.wIn * px), H = Math.round(pc.hIn * px);
       const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
       const ctx = cv.getContext("2d");
       ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
@@ -5081,13 +5097,116 @@
       ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 1;
       for (let c = 0; c <= pc.cols; c++) { ctx.beginPath(); ctx.moveTo(Math.round(c * cw) + 0.5, 0); ctx.lineTo(Math.round(c * cw) + 0.5, H); ctx.stroke(); }
       for (let r = 0; r <= pc.rows; r++) { ctx.beginPath(); ctx.moveTo(0, Math.round(r * ch) + 0.5); ctx.lineTo(W, Math.round(r * ch) + 0.5); ctx.stroke(); }
+      return cv;
+    };
+    // download: 40 pixels to an inch
+    $("rm-gpng").addEventListener("click", () => {
+      const cv = picture(40);
       const a = document.createElement("a");
       a.href = cv.toDataURL("image/png"); a.download = (pc.name || "grid").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") + ".png";
       a.click();
     });
+    // save to pictures: goes with your saved pictures (list, color picker, the home page), one picture per grid, updated when you save again
+    $("rm-gsave").addEventListener("click", (e) => {
+      const cv = picture(Math.min(40, 700 / Math.max(pc.wIn, pc.hIn))), data = cv.toDataURL("image/png");
+      const item = { id: "gr-" + pc.id, kind: "grid", museum: "my grids", title: pc.name || "grid", artist: "me", thumb: data, img: data, url: "",
+        tags: ["my grids"], note: `${+pc.wIn}″ × ${+pc.hIn}″, ${pc.cols} × ${pc.rows} squares`, saved: today() };
+      const i = collection.findIndex((w) => w.id === item.id);
+      if (i >= 0) collection[i] = { ...collection[i], ...item, note: collection[i].note && !/squares$/.test(collection[i].note) ? collection[i].note : item.note };
+      else collection.push(item);
+      saveAll();
+      e.target.textContent = "saved ✓"; setTimeout(() => { e.target.textContent = "update picture"; }, 1500);
+    });
+
+    /* ---- a picture to look at while you work (link, saved pictures, your collection, a file) ---- */
+    const refBox = $("rm-gref"), refSrc = $("rm-grefsrc");
+    let refImg = null, z = 1, ox = 0, oy = 0, refDrop = false;
+    const place = () => { if (refImg) { refImg.style.transform = `translate(${ox}px, ${oy}px) scale(${z})`; refImg.style.imageRendering = z > 2 ? "pixelated" : "auto"; } };
+    const fit = () => {
+      if (!refImg || !refImg.naturalWidth) return;
+      const W = refBox.clientWidth, H = refBox.clientHeight;
+      z = Math.min(W / refImg.naturalWidth, H / refImg.naturalHeight);
+      ox = (W - refImg.naturalWidth * z) / 2; oy = (H - refImg.naturalHeight * z) / 2; place();
+    };
+    const zoomAt = (f, cx, cy) => {
+      const r = refBox.getBoundingClientRect(), px = cx == null ? r.width / 2 : cx - r.left, py = cy == null ? r.height / 2 : cy - r.top;
+      const nz = Math.max(0.05, Math.min(80, z * f));
+      ox = px - (px - ox) * nz / z; oy = py - (py - oy) * nz / z; z = nz; place();
+    };
+    const showRef = (src, keep) => {
+      if (keep !== undefined) { gridState.ref = keep; savePieces(); }
+      refBox.hidden = false; $("rm-grefctl").hidden = false;
+      refBox.innerHTML = `<p class="rm-empty">loading…</p>`;
+      const img = new Image();
+      img.crossOrigin = "anonymous"; img.referrerPolicy = "no-referrer"; img.draggable = false;
+      img.onload = () => { refBox.innerHTML = ""; refBox.appendChild(img); refImg = img; fit(); };
+      img.onerror = () => {
+        const plain = new Image(); plain.referrerPolicy = "no-referrer"; plain.draggable = false;
+        plain.onload = () => { refBox.innerHTML = ""; refBox.appendChild(plain); refImg = plain; plain.dataset.noread = "1"; fit(); };
+        plain.onerror = () => { refBox.innerHTML = `<p class="rm-empty">that picture didn't load. try another link.</p>`; };
+        plain.src = src;
+      };
+      img.src = src;
+    };
+    const refTab = (k) => {
+      const open = v.querySelector(`[data-gref="${k}"]`).classList.contains("on");
+      v.querySelectorAll("[data-gref]").forEach((b) => b.classList.toggle("on", !open && b.dataset.gref === k));
+      if (open) { refSrc.innerHTML = ""; return; }
+      const done = () => { refSrc.innerHTML = ""; v.querySelectorAll("[data-gref]").forEach((b) => b.classList.remove("on")); };
+      if (k === "link") {
+        refSrc.innerHTML = `<form class="g-bar" id="rm-glink"><input placeholder="paste a picture's link" aria-label="picture link"><button type="submit">show</button></form>`;
+        $("rm-glink").addEventListener("submit", (e) => { e.preventDefault(); const u = e.target.querySelector("input").value.trim(); if (u) { showRef(u, { kind: "link", src: u }); done(); } });
+        $("rm-glink").querySelector("input").focus();
+      } else if (k === "saved") {
+        const saved = collection.filter((w) => w.img || w.thumb).slice().reverse();
+        refSrc.innerHTML = `<div class="g-prefpick">${saved.map((w, i) => `<button type="button" data-i="${i}" title="${esc(w.title || "")}"><img src="${esc(w.thumb || w.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("") || `<p class="rm-empty">nothing saved yet.</p>`}</div>`;
+        refSrc.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { const w = saved[+b.dataset.i]; showRef(w.img || w.thumb, { kind: "link", src: w.img || w.thumb }); done(); }));
+      } else if (k === "things") {
+        refSrc.innerHTML = `<div class="g-prefpick">${things.map((t) => `<button type="button" data-t="${t.id}" title="${esc(t.title)}"><img src="${esc(t.pixel)}" alt=""></button>`).join("") || `<p class="rm-empty">nothing in your collection yet.</p>`}</div>`;
+        refSrc.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", async () => { const t = things.find((x) => x.id === b.dataset.t); const u = await cutUrl(t); if (u) { showRef(u, { kind: "thing", id: t.id }); done(); } }));
+      } else {
+        refSrc.innerHTML = `<label class="g-upload">choose a picture<input type="file" accept="image/*" hidden id="rm-gfile"></label> <span class="rm-why">just for now (not saved)</span>`;
+        $("rm-gfile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) { showRef(URL.createObjectURL(f), null); done(); } });
+      }
+    };
+    v.querySelectorAll("[data-gref]").forEach((b) => b.addEventListener("click", () => refTab(b.dataset.gref)));
+    refBox.addEventListener("wheel", (e) => { if (!refImg) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+    const pts = new Map(); let pinch = null, drag = null;
+    refBox.addEventListener("pointerdown", (e) => {
+      if (!refImg) return;
+      if (refDrop) {
+        if (refImg.dataset.noread) { $("rm-grefdrop").textContent = "can't read this one"; return; }
+        const r = refImg.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * refImg.naturalWidth), y = Math.floor((e.clientY - r.top) / r.height * refImg.naturalHeight);
+        try {
+          const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+          const c = cv.getContext("2d"); c.drawImage(refImg, x, y, 1, 1, 0, 0, 1, 1);
+          const d = c.getImageData(0, 0, 1, 1).data;
+          if (d[3] > 100) { gridState.color = toHex(d[0], d[1], d[2]); if (gridState.tool === "erase") gridState.tool = "square"; $("rm-gcustom").value = gridState.color; savePieces(); markTools(); }
+        } catch (err) { $("rm-grefdrop").textContent = "can't read this one"; }
+        refDrop = false; $("rm-grefdrop").classList.remove("on"); refBox.style.cursor = "";
+        return;
+      }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); refBox.setPointerCapture(e.pointerId);
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; drag = null; }
+      else drag = { x: e.clientX, y: e.clientY, ox, oy };
+    });
+    refBox.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(d / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch.d = d; }
+      else if (drag) { ox = drag.ox + e.clientX - drag.x; oy = drag.oy + e.clientY - drag.y; place(); }
+    });
+    const rup = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
+    refBox.addEventListener("pointerup", rup); refBox.addEventListener("pointercancel", rup);
+    v.querySelectorAll("[data-gz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.gz; if (!d) fit(); else zoomAt(d > 0 ? 1.5 : 1 / 1.5); }));
+    $("rm-grefdrop").addEventListener("click", (e) => { refDrop = !refDrop; e.target.textContent = "pick color"; e.target.classList.toggle("on", refDrop); refBox.style.cursor = refDrop ? "copy" : ""; });
+    $("rm-grefoff").addEventListener("click", () => { gridState.ref = null; savePieces(); refImg = null; refBox.hidden = true; $("rm-grefctl").hidden = true; refBox.innerHTML = ""; });
+    if (gridState.ref && gridState.ref.kind === "link") showRef(gridState.ref.src);
+    else if (gridState.ref && gridState.ref.kind === "thing") { const t = things.find((x) => x.id === gridState.ref.id); if (t) cutUrl(t).then((u) => { if (u) showRef(u); }); }
+
     drawBoard(); markTools();
     clearTimeout(showGrids.rt);
-    window.onresize = () => { if (root.dataset.page === "grids") { clearTimeout(showGrids.rt); showGrids.rt = setTimeout(drawBoard, 150); } };
+    window.onresize = () => { if (root.dataset.page === "grids") { clearTimeout(showGrids.rt); showGrids.rt = setTimeout(() => { drawBoard(); fit(); }, 150); } };
   }
 
 
