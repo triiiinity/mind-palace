@@ -272,7 +272,7 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
@@ -332,7 +332,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -521,7 +521,7 @@
           saveAll(); markTile(w.id, false);
           if (location.hash === "#images" && imgView === "saved") showImages();
         } else {
-          collection = collection.concat({ ...w, tags: [], note: "", saved: today() });
+          collection = collection.concat({ ...w, tags: [], note: "", saved: today(), at: new Date().toISOString() });
           saveAll(); markTile(w.id, true);
         }
       };
@@ -1354,7 +1354,7 @@
       c.width = Math.round(k.cv.width * sc); c.height = Math.round(k.cv.height * sc);
       c.getContext("2d").drawImage(k.cv, 0, 0, c.width, c.height);
       const data = c.toDataURL("image/jpeg", 0.8);
-      collection.push({ id: "wr-" + uid(), kind: "wreck", museum: "+", title: "changed: " + (k.w.title || "untitled"), artist: "me", thumb: data, img: data, url: "", tags: ["changed"], note: "", saved: today() });
+      collection.push({ id: "wr-" + uid(), kind: "wreck", museum: "+", title: "changed: " + (k.w.title || "untitled"), artist: "me", thumb: data, img: data, url: "", tags: ["changed"], note: "", saved: today(), at: new Date().toISOString() });
       saveAll(); st.textContent = "kept: it's with your saved pictures now";
     });
   }
@@ -2312,7 +2312,7 @@
         e.preventDefault();
         const f = e.target, src = f.src.value.trim();
         let host = ""; try { host = new URL(src).hostname.replace(/^www\./, ""); } catch (err) { return; }
-        collection.push({ id: "ln-" + uid(), kind: "nature", museum: host, title: f.title.value.trim() || "photo from " + host, artist: "found on " + host, thumb: src, img: src, url: src, tags: [], note: "", saved: today() });
+        collection.push({ id: "ln-" + uid(), kind: "nature", museum: host, title: f.title.value.trim() || "photo from " + host, artist: "found on " + host, thumb: src, img: src, url: src, tags: [], note: "", saved: today(), at: new Date().toISOString() });
         saveAll(); showImages();
       });
       return;
@@ -3956,7 +3956,7 @@
         const k = sq.width / side;
         sq.getContext("2d").drawImage(cv, (side - cv.width) / 2 * k, (side - cv.height) / 2 * k, cv.width * k, cv.height * k);
         const px = pixelOf(sq);
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared", px: PIXEL_STYLE };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), added: new Date().toISOString(), tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared", px: PIXEL_STYLE };
         await thingPut(t.id, "o", file);
         await thingPut(t.id, "c", await canvasBlob(sq));
         return t;
@@ -3970,7 +3970,7 @@
     const orig = await canvasBlob(oc, "image/jpeg", 0.9);
     const cut = cutOut(oc);
     const px = pixelOf(cut);
-    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), tags: [], pixel: px.url, color: px.avg, tol: 40, px: PIXEL_STYLE };
+    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), added: new Date().toISOString(), tags: [], pixel: px.url, color: px.avg, tol: 40, px: PIXEL_STYLE };
     await thingPut(t.id, "o", orig);
     await thingPut(t.id, "c", await canvasBlob(cut));
     return t;
@@ -3987,7 +3987,10 @@
 
   function sortedThings() {
     let list = things.slice();
-    if (thingsView.tag === "rocks" && !things.some((t) => t.tags.includes("rocks"))) list = list.filter(isRock);
+    const onPage = new Set(sheets.flatMap((x) => x.cells).filter(Boolean));
+    if (thingsView.tag === ":onpage") list = list.filter((t) => onPage.has(t.id));
+    else if (thingsView.tag === ":offpage") list = list.filter((t) => !onPage.has(t.id));
+    else if (thingsView.tag === "rocks" && !things.some((t) => t.tags.includes("rocks"))) list = list.filter(isRock);
     else if (thingsView.tag) list = list.filter((t) => t.tags.includes(thingsView.tag));
     const s = thingsView.sort;
     if (s === "new") list.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
@@ -4057,7 +4060,7 @@
         const get = (f) => fetch("things/" + x.key + "-" + f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
         const [px, cut, orig] = await Promise.all([get("pixel.png"), get("cut.png"), get("orig.jpg")]);
         const pixel = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(px); });
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key, px: PIXEL_STYLE };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), added: new Date().toISOString(), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key, px: PIXEL_STYLE };
         const im = await blobImage(px), cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
         const c = cv.getContext("2d"); c.drawImage(im, 0, 0);
         const d = c.getImageData(0, 0, PIXELS, PIXELS).data; let r = 0, g = 0, b = 0, n = 0;
@@ -4085,6 +4088,12 @@
         <span class="rm-why" id="rm-tst">${things.length || ""}</span>
       </div>
       ${tags.length ? `<div class="g-row g-tabs g-ttags"><button type="button" data-tag="" class="${thingsView.tag ? "" : "on"}">all</button>${tags.map((t) => `<button type="button" data-tag="${esc(t)}" class="${thingsView.tag === t ? "on" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
+      ${(() => {      // how many are on 8 by 11 pages already, and how many are left for new pages
+        const onPage = new Set(sheets.flatMap((x) => x.cells).filter(Boolean)), used = things.filter((t) => onPage.has(t.id)).length, left = things.length - used;
+        if (!sheets.length || !things.length) return "";
+        const cur = sheets.find((x) => x.id === sheetState.cur) || sheets[sheets.length - 1], per = cur.cols * cur.rows;
+        return `<div class="g-row g-tabs g-ttags g-tpages"><button type="button" data-tag=":onpage" class="${thingsView.tag === ":onpage" ? "on" : ""}">on a page · ${used}</button><button type="button" data-tag=":offpage" class="${thingsView.tag === ":offpage" ? "on" : ""}">not on a page yet · ${left}</button><span class="rm-why">${left >= per ? `enough for ${Math.floor(left / per)} more full page${Math.floor(left / per) === 1 ? "" : "s"}` : `${per - left} more to fill a page of ${per}`}</span></div>`;
+      })()}
       <div class="g-things${thingsView.show === "photo" ? " photo" : ""}" id="rm-things"></div>
       <div class="g-tpop" id="rm-tpop" hidden></div>`;
     $("rm-tsort").value = thingsView.sort;
@@ -4092,7 +4101,8 @@
     // the pixel picture's size: whole screen pixels per pixel, as big as fits in the 3 x 3 square
     const dpr = window.devicePixelRatio || 1;
     grid.style.setProperty("--pxs", Math.floor(GRID_SIZE * 3 * dpr / PIXELS) * PIXELS / dpr + "px");
-    grid.innerHTML = list.map((t) => `<button type="button" class="g-thing" data-id="${t.id}" title="${esc(t.title)}"><img src="${thingsView.show === "photo" ? "" : t.pixel}" alt="${esc(t.title)}" draggable="false"></button>`).join("")
+    const onPageNow = new Set(sheets.flatMap((x) => x.cells).filter(Boolean));
+    grid.innerHTML = list.map((t) => `<button type="button" class="g-thing${onPageNow.has(t.id) ? " onpage" : ""}" data-id="${t.id}" title="${esc(t.title)}${onPageNow.has(t.id) ? " (on a page)" : ""}"><img src="${thingsView.show === "photo" ? "" : t.pixel}" alt="${esc(t.title)}" draggable="false"></button>`).join("")
       || `<p class="rm-empty">${things.length ? "nothing with that tag." : "upload a photo of something on a white background."}</p>`;
     if (thingsView.show === "photo") grid.querySelectorAll(".g-thing").forEach(async (b) => { const u = await cutUrl(things.find((t) => t.id === b.dataset.id)); const im = b.querySelector("img"); if (u) im.src = u; else im.src = things.find((t) => t.id === b.dataset.id).pixel; });
 
@@ -4168,6 +4178,7 @@
       <input id="rm-ttitle" value="${esc(t.title)}" placeholder="what is it" aria-label="title">
       <div class="g-row"><label class="rm-why">date <input type="date" id="rm-tdate" value="${esc(t.date || "")}"></label></div>
       <div class="g-row"><label class="rm-why">tags <input id="rm-ttags" value="${esc(t.tags.join(", "))}" placeholder="rocks, beach, gift"></label></div>
+      ${(() => { const on = sheets.filter((x) => x.cells.includes(t.id)); return on.length ? `<div class="g-row"><span class="rm-why">on ${on.map((x) => esc(x.name)).join(", ")}</span></div>` : ""; })()}
       <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><button type="button" id="rm-trot" title="turn it a quarter turn">rotate ↻</button><span class="rm-why" id="rm-ttolst"></span></div>
       <div class="g-row"><button type="button" id="rm-tdlpx">download pixel</button><button type="button" id="rm-tdlph">download photo</button><button type="button" class="rm-why" id="rm-tdel">delete</button></div>`;
     const ph = $("rm-tph");
@@ -4448,7 +4459,11 @@
     if (sh.draw) { const m = new Image(); m.onload = () => dctx.drawImage(m, 0, 0); m.src = sh.draw; }
     let mode = sheetState.mode === "draw" ? "draw" : "arrange";
     const touch = () => { sh.updated = new Date().toISOString(); saveSheets(); count(); };
-    const count = () => { const n = sh.cells.filter(Boolean).length, all = sh.cols * sh.rows; $("rm-scount").textContent = `${n} of ${all}${n < all ? ` · ${all - n} empty` : " · full"}`; };
+    const count = () => {
+      const n = sh.cells.filter(Boolean).length, all = sh.cols * sh.rows;
+      const onPage = new Set(sheets.flatMap((x) => x.cells).filter(Boolean)), left = things.filter((t) => !onPage.has(t.id)).length;
+      $("rm-scount").textContent = `${n} of ${all}${n < all ? ` · ${all - n} empty` : " · full"} · ${left} thing${left === 1 ? "" : "s"} not on a page yet · saved ✓`;
+    };
     const srcCache = new Map();
     const srcOf = async (t) => { const k = t.id + sh.show; if (!srcCache.has(k)) srcCache.set(k, await thingSrc(t, sh.show)); return srcCache.get(k); };
 
@@ -4651,6 +4666,97 @@
 
     swatches(); markShow(); drawPaper(); drawThings(); markMode();
     window.onresize = () => { if (root.dataset.page === "sheet") { clearTimeout(showSheet.rt); showSheet.rt = setTimeout(drawPaper, 150); } };
+  }
+
+  /* ============================================================
+     RECENT: a feed of what you've been making and saving, newest first.
+     Tap anything to go straight back to it.
+     ============================================================ */
+  const agoText = (iso) => {
+    if (!iso) return "";
+    if (iso.length <= 10) return "";
+    const d = new Date(iso), mins = Math.round((Date.now() - d) / 60000);
+    if (mins < 1) return "just now";
+    if (mins < 60) return mins + " min ago";
+    return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  };
+  const dayLabel = (iso) => {
+    const day = (iso || "").slice(0, 10); if (!day) return "some time ago";
+    const t = new Date(), y = new Date(Date.now() - 864e5);
+    const local = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    const d = iso.length > 10 ? local(new Date(iso)) : day;
+    if (d === local(t)) return "today";
+    if (d === local(y)) return "yesterday";
+    const [yy, mm, dd] = d.split("-").map(Number), when = new Date(yy, mm - 1, dd);
+    return when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", ...(yy !== t.getFullYear() ? { year: "numeric" } : {}) }).toLowerCase();
+  };
+  const gridThumb = (pc) => {        // a little picture of a grid
+    const cv = document.createElement("canvas"), k = 84 / Math.max(pc.wIn, pc.hIn);
+    cv.width = Math.max(1, Math.round(pc.wIn * k)); cv.height = Math.max(1, Math.round(pc.hIn * k));
+    const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+    const cw = cv.width / pc.cols, ch = cv.height / pc.rows;
+    pc.cells.forEach((h, i) => { if (h) { c.fillStyle = h; c.fillRect((i % pc.cols) * cw, Math.floor(i / pc.cols) * ch, cw + 0.5, ch + 0.5); } });
+    return cv.toDataURL("image/png");
+  };
+  function feedItems() {
+    const out = [];
+    pieces.forEach((p) => out.push({ at: p.updated, kind: "grid", name: p.name, thumb: gridThumb(p), frame: true, sub: `${p.cells.filter((c) => !c).length ? p.cells.filter((c) => !c).length + " empty" : "all filled"}`,
+      go: () => { gridState.cur = p.id; savePieces(); location.hash = "#grids"; } }));
+    sheets.forEach((s) => { const n = s.cells.filter(Boolean).length; out.push({ at: s.updated, kind: "8 by 11", name: s.name, sheet: s, sub: `${n} of ${s.cols * s.rows}`,
+      go: () => { sheetState.cur = s.id; saveSheets(); location.hash = "#sheet"; } }); });
+    pixels.forEach((p) => out.push({ at: p.updated, kind: "pixel art", name: p.name, thumb: pixelPicture(p), px: true, sub: `${p.w} × ${p.h}`,
+      go: () => { pxState.cur = p.id; savePx(); location.hash = "#pixel"; } }));
+    walls.forEach((w) => out.push({ at: w.updated, kind: "studio wall", name: w.name, sub: `${w.items.length} up`, wall: w,
+      go: () => { wallState.cur = w.id; saveWalls(); location.hash = "#wall"; } }));
+    palettes.forEach((p) => out.push({ at: p.updated, kind: "palette", name: p.name, hexes: p.hexes, sub: `${p.hexes.length} colors`,
+      go: () => { location.hash = "#bank"; } }));
+    things.forEach((t) => out.push({ at: t.added || t.date, kind: "collection", name: t.title, thumb: t.pixel, px: true, sub: (t.tags || []).join(", "),
+      go: () => { location.hash = "#collection"; setTimeout(() => openThing(t.id), 400); } }));
+    collection.filter((w) => w.thumb).forEach((w) => out.push({ at: w.at || w.saved, kind: w.kind === "grid" ? "grid picture" : "saved picture", name: w.title || "untitled", thumb: w.thumb, sub: w.artist || "",
+      go: () => { location.hash = "#bin"; } }));
+    // colors: one line per day
+    const byDay = {};
+    colors.forEach((c) => { const d = c.t || ""; (byDay[d] = byDay[d] || []).push(c.hex); });
+    Object.entries(byDay).forEach(([d, hexes]) => out.push({ at: d, kind: "color bank", name: `${hexes.length} color${hexes.length === 1 ? "" : "s"} added`, hexes: [...new Set(hexes)].slice(0, 12), go: () => { location.hash = "#bank"; } }));
+    // newest first (a time beats a plain date on the same day)
+    return out.filter((x) => x.at).sort((a, b) => (b.at.length > 10 ? b.at : b.at + "T00:00") .localeCompare(a.at.length > 10 ? a.at : a.at + "T00:00"));
+  }
+  function showFeed() {
+    const v = $("rm-view");
+    const all = feedItems();
+    let shown = 40, kind = store.get("feedKind", "");
+    const kinds = [...new Set(all.map((x) => x.kind))];
+    const draw = () => {
+      const list = all.filter((x) => !kind || x.kind === kind);
+      let lastDay = "", html = "";
+      list.slice(0, shown).forEach((x, i) => {
+        const day = dayLabel(x.at);
+        if (day !== lastDay) { html += `<div class="g-row g-fday">${esc(day)}</div>`; lastDay = day; }
+        const pic = x.thumb ? `<img src="${esc(x.thumb)}" alt="" class="${x.px ? "px" : ""}${x.frame || x.kind === "grid picture" ? " frame" : ""}" referrerpolicy="no-referrer">`
+          : x.hexes ? `<span class="g-fsw">${x.hexes.slice(0, 9).map((h) => `<i style="background:${esc(h)}"></i>`).join("")}</span>`
+          : x.sheet ? `<span class="g-fsheet" data-sheet="${x.sheet.id}"></span>`
+          : `<span class="g-fwall">${x.wall ? x.wall.items.length : ""}</span>`;
+        html += `<button type="button" class="g-fitem" data-i="${all.indexOf(x)}"><span class="g-fpic">${pic}</span><span class="g-ftext"><b>${esc(x.name)}</b><span>${esc(x.kind)}${x.sub ? " · " + esc(x.sub) : ""}</span></span><span class="g-fwhen">${esc(agoText(x.at))}</span></button>`;
+      });
+      $("rm-feed").innerHTML = html || `<p class="rm-empty">nothing yet.</p>`;
+      $("rm-fmore").hidden = list.length <= shown;
+      v.querySelectorAll("[data-fk]").forEach((b) => b.classList.toggle("on", b.dataset.fk === kind));
+      // little 8 by 11 pages: the things on them, in place
+      v.querySelectorAll(".g-fsheet").forEach((el) => {
+        const s = sheets.find((x) => x.id === el.dataset.sheet); if (!s) return;
+        const L = sheetLayout(s);
+        el.innerHTML = s.cells.map((id, i) => { const t = id && things.find((x) => x.id === id); if (!t) return ""; const [x, y] = L.at(i);
+          return `<img src="${esc(t.pixel)}" alt="" style="left:${x / PAPER_W * 100}%;top:${y / PAPER_H * 100}%;width:${100 / PAPER_W}%;height:${100 / PAPER_H}%">`; }).join("");
+      });
+    };
+    v.innerHTML = `
+      <div class="g-row g-tabs g-fkinds"><button type="button" data-fk="">everything</button>${kinds.map((k) => `<button type="button" data-fk="${esc(k)}">${esc(k)}</button>`).join("")}</div>
+      <div class="g-feed" id="rm-feed"></div>
+      <div class="g-row"><button type="button" id="rm-fmore">more</button></div>`;
+    v.querySelectorAll("[data-fk]").forEach((b) => b.addEventListener("click", () => { kind = b.dataset.fk; store.set("feedKind", kind); shown = 40; draw(); }));
+    $("rm-fmore").addEventListener("click", () => { shown += 40; draw(); });
+    $("rm-feed").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) all[+b.dataset.i].go(); });
+    draw();
   }
 
   function showWall() {
@@ -5162,7 +5268,7 @@
       let r = 0, g = 0, b = 0, n = 0;
       pc.px.forEach((h) => { if (h) { const q = hexRgb(h); r += q[0]; g += q[1]; b += q[2]; n++; } });
       const big = render(Math.max(1, Math.floor(700 / Math.max(pc.w, pc.h)))), blob = await canvasBlob(big);
-      const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: pc.name, date: dayOf(Date.now()), tags: ["my pixel art"], pixel: s48.toDataURL("image/png"),
+      const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: pc.name, date: dayOf(Date.now()), added: new Date().toISOString(), tags: ["my pixel art"], pixel: s48.toDataURL("image/png"),
         color: n ? toHex(r / n, g / n, b / n) : "#808080", tol: 40, cutBy: "prepared", px: PIXEL_STYLE, made: pc.id };
       await thingPut(t.id, "c", blob); await thingPut(t.id, "o", blob);
       things.push(t); saveThings();
@@ -5426,7 +5532,7 @@
     $("rm-gsave").addEventListener("click", (e) => {
       const cv = picture(Math.min(40, 700 / Math.max(pc.wIn, pc.hIn))), data = cv.toDataURL("image/png");
       const item = { id: "gr-" + pc.id, kind: "grid", museum: "my grids", title: pc.name || "grid", artist: "me", thumb: data, img: data, url: "",
-        tags: ["my grids"], note: `${+pc.wIn}″ × ${+pc.hIn}″, ${pc.cols} × ${pc.rows} squares`, saved: today() };
+        tags: ["my grids"], note: `${+pc.wIn}″ × ${+pc.hIn}″, ${pc.cols} × ${pc.rows} squares`, saved: today(), at: new Date().toISOString() };
       const i = collection.findIndex((w) => w.id === item.id);
       if (i >= 0) collection[i] = { ...collection[i], ...item, note: collection[i].note && !/squares$/.test(collection[i].note) ? collection[i].note : item.note };
       else collection.push(item);

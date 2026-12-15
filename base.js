@@ -20,6 +20,7 @@ const PORTFOLIO = "https://trinitylester.trinityl-lester.workers.dev";
    Add, remove or reorder pages here. The icons are in MENU_ICONS below. */
 const MENU = [
   ["home", "home", "home"],
+  ["recent", "recent", "clock"],
   ["collection", "collection", "rock"],
   ["sheet", "8 by 11", "sheet"],
   ["fitness", "fitness", "walk"],
@@ -56,6 +57,7 @@ const MENU_ICONS = {
   pixel: `<path d="M3 3h3v3H3zM9 3h3v3H9zM6 6h3v3H6zM3 9h3v3H3zM9 9h3v3H9z" fill="currentColor" stroke="none"/>`,
   wall: `<rect x="2.5" y="3.5" width="5" height="6"/><rect x="8.5" y="5.5" width="4" height="3"/><rect x="5.5" y="10.5" width="4" height="2"/>`,
   key: `<circle cx="5" cy="7.5" r="2.5"/><path d="M7.5 7.5h5.5M11 7.5v2M12.5 7.5v1.5"/>`,
+  clock: `<circle cx="7.5" cy="7.5" r="5.5"/><path d="M7.5 4.5v3.2l2.2 1.4"/>`,
   sheet: `<rect x="3.5" y="1.5" width="8" height="12"/><path d="M5.5 4.5h4v4h-4z"/>`,
   grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
 };

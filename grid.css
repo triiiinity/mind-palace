@@ -723,3 +723,28 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
   #rm-printout img { width: 8.5in; height: 11in; display: block; }
 }
 .g-sswatch[hidden] { display: none; }
+
+/* ---------- recent: the feed ---------- */
+.g-fkinds { flex-wrap: wrap; gap: 0 12px; margin-bottom: var(--g); }
+.g-fkinds button.on, .g-tpages button.on { text-decoration: underline; text-underline-offset: 3px; }
+.g-feed { max-width: calc(var(--g) * 26); }
+.g-fday { color: #888; margin-top: var(--g); }
+.g-fitem { display: flex; align-items: center; gap: 0 var(--g); width: 100%; height: calc(var(--g) * 3); padding: 0; text-align: left; background: #fff; box-shadow: inset 1px 1px 0 var(--gl); font: inherit; cursor: pointer; }
+.g-fitem:hover { background: var(--tone-light, #f1f1f1); }
+.g-fpic { width: calc(var(--g) * 3); height: calc(var(--g) * 3); flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.g-fpic img { max-width: 80%; max-height: 80%; object-fit: contain; }
+.g-fpic img.px { image-rendering: pixelated; }
+.g-fsw { display: grid; grid-template-columns: repeat(3, 14px); }
+.g-fsw i { width: 14px; height: 14px; }
+.g-fsheet { position: relative; width: 52px; height: 67px; background: #fff; box-shadow: 0 0 0 1px #bbb; }
+.g-fsheet img { position: absolute; image-rendering: pixelated; }
+.g-fwall { width: 56px; height: 40px; box-shadow: inset 0 0 0 1px #bbb; display: flex; align-items: center; justify-content: center; color: #999; font-size: 11px; }
+.g-ftext { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.g-ftext b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-ftext span { color: #888; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-fwhen { color: #888; font-size: 11px; padding-right: 10px; flex: none; }
+/* collection: things already on an 8 by 11 page get a small corner mark */
+.g-thing.onpage { position: relative; }
+.g-thing.onpage::after { content: ""; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; background: #000; }
+.g-tpages { gap: 0 12px; flex-wrap: wrap; }
+.g-fpic img.frame { box-shadow: 0 0 0 1px #ccc; }
