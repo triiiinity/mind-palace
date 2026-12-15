@@ -745,3 +745,28 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-fwhen { color: #888; font-size: 11px; padding-right: 10px; flex: none; }
 .g-tpages { gap: 0 12px; flex-wrap: wrap; }
 .g-fpic img.frame { box-shadow: 0 0 0 1px #ccc; }
+
+/* ---------- 3 × 4 posts ---------- */
+.g-post { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #bbb, 3px 3px 0 rgba(0,0,0,.06); touch-action: none; }
+.g-post.drop { box-shadow: 0 0 0 2px #000; }
+.g-post .g-plines { position: absolute; inset: 0; pointer-events: none; z-index: 1000; display: none;
+  background-image: linear-gradient(to right, rgba(0,0,0,.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.2) 1px, transparent 1px);
+  background-size: var(--pstep) var(--pstep); }
+.g-post.lines .g-plines { display: block; }
+.g-post .g-sdraw { z-index: 1001; }
+.g-pitem { position: absolute; cursor: move; user-select: none; -webkit-user-select: none; }
+.g-pitem > img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.g-pitem.on { outline: 2px solid #000; outline-offset: 1px; }
+.g-pitem.on .g-whandle { display: block; }
+.g-post.nopics .g-pitem img { visibility: hidden; }
+.g-post.drawing .g-sdraw { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.g-psel { gap: 0 14px; flex-wrap: wrap; min-height: var(--g); }
+.g-psrc button img { image-rendering: pixelated; }
+.g-slayers input[type=color] { width: var(--g); height: var(--g); padding: 0; border: 0; background: none; vertical-align: middle; }
+.room [hidden] { display: none !important; }
+
+/* home: turn what floats on and off */
+.room[data-page="home"] { position: relative; }
+.g-hshow { position: absolute; left: 0; top: 0; z-index: 5; gap: 0 12px; flex-wrap: wrap; }
+.g-hshow button { color: #aaa; }
+.g-hshow button.on { color: var(--ink, #000); }

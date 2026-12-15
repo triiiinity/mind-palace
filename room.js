@@ -2006,28 +2006,45 @@
   function showHome() {
     if (!store.get("setup")) return showQuiz();
     const v = $("rm-view");
-    v.innerHTML = `<div class="rm-cloud" id="rm-cloud" aria-hidden="true"></div>`;
+    const on = homeShow();
+    v.innerHTML = `<div class="g-row g-tabs g-hshow">${HOME_GROUPS.map(([k, l]) => `<button type="button" data-hs="${k}" class="${on.includes(k) ? "on" : ""}" aria-pressed="${on.includes(k)}">${l}</button>`).join("")}</div>
+      <div class="rm-cloud" id="rm-cloud" aria-hidden="true"></div>`;
+    v.querySelectorAll("[data-hs]").forEach((b) => b.addEventListener("click", () => {
+      let now = homeShow(); const k = b.dataset.hs;
+      now = now.includes(k) ? now.filter((x) => x !== k) : now.concat(k);
+      store.set("homeShow", now.length ? now : HOME_GROUPS.map(([g]) => g));      // all off = all on
+      showHome();
+    }));
     startCloud($("rm-cloud"));
   }
+  // what floats on the home page: turn kinds on and off (saved, and the same on your phone)
+  const HOME_GROUPS = [["words", "words"], ["pictures", "pictures"], ["collection", "collection"], ["grids", "grids"], ["colors", "colors"]];
+  const homeShow = () => { const h = store.get("homeShow", null); return Array.isArray(h) && h.length ? h : HOME_GROUPS.map(([g]) => g); };
 
   /* THE CLOUD: everything you've gathered (words, colors, pictures, artists,
      ideas, what you're into right now) floating in a slow oval, drifting to
      the front and back again. Just to look at. */
   async function startCloud(box) {
+    const on = homeShow(), more = on.length === 1 ? 3 : on.length === 2 ? 2 : 1;     // fewer kinds showing: more of each
+    const savedGrids = collection.filter((w) => w.kind === "grid" && w.thumb);
     const items = [
-      ...shuffle(palace.words).slice(0, 26).map((w) => ({ t: "word", text: w.label })),
-      ...shuffle(collection.filter((w) => w.thumb && w.kind !== "grid")).slice(0, 18).map((w) => ({ t: "pic", src: w.thumb })),
-      // your grids that you saved to your pictures
-      ...shuffle(collection.filter((w) => w.kind === "grid" && w.thumb)).slice(0, 8).map((w) => ({ t: "pic", src: w.thumb })),
-      ...shuffle(colors).slice(0, 14).map((c) => ({ t: "color", hex: c.hex })),
-      ...mine.slice(0, 8).map((m) => ({ t: "word", text: m.name, big: true })),
-      ...ideas.filter((i) => i.title).slice(0, 6).map((i) => ({ t: "word", text: i.title, italic: true })),
-      ...share.now.filter((n) => n.title).map((n) => ({ t: "word", text: n.title, small: n.label })),
-      ...share.posts.filter((p) => p.img).slice(0, 6).map((p) => ({ t: "pic", src: p.img })),
+      ...(on.includes("words") ? [
+        ...shuffle(palace.words).slice(0, 26 * more).map((w) => ({ t: "word", text: w.label })),
+        ...mine.slice(0, 8 * more).map((m) => ({ t: "word", text: m.name, big: true })),
+        ...ideas.filter((i) => i.title).slice(0, 6 * more).map((i) => ({ t: "word", text: i.title, italic: true })),
+        ...share.now.filter((n) => n.title).map((n) => ({ t: "word", text: n.title, small: n.label }))] : []),
+      ...(on.includes("pictures") ? [
+        ...shuffle(collection.filter((w) => w.thumb && w.kind !== "grid")).slice(0, 18 * more).map((w) => ({ t: "pic", src: w.thumb })),
+        ...share.posts.filter((p) => p.img).slice(0, 6).map((p) => ({ t: "pic", src: p.img })),
+        ...shuffle(sheets.filter((x) => x.format === "post" && x.thumb)).slice(0, 4 * more).map((x) => ({ t: "pic", src: x.thumb }))] : []),
+      // your grids: the ones you saved as pictures, and the rest drawn small
+      ...(on.includes("grids") ? shuffle([...savedGrids.map((w) => w.thumb),
+        ...pieces.filter((p) => !savedGrids.some((w) => w.id === "gr-" + p.id) && p.cells.some(Boolean)).map((p) => gridThumb(p))]).slice(0, 8 * more).map((src) => ({ t: "pic", src })) : []),
+      ...(on.includes("colors") ? shuffle(colors).slice(0, 14 * more).map((c) => ({ t: "color", hex: c.hex })) : []),
       // your collection: the pixel versions, tiny, like little icons
-      ...shuffle(things.filter((x) => x.pixel)).slice(0, 24).map((x) => ({ t: "thing", src: x.pixel }))
+      ...(on.includes("collection") ? shuffle(things.filter((x) => x.pixel)).slice(0, 24 * more).map((x) => ({ t: "thing", src: x.pixel })) : [])
     ];
-    if (items.filter((x) => x.t === "pic").length < 8) {      // not many pictures yet: real photographs of rocks hold the places
+    if (on.includes("pictures") && items.filter((x) => x.t === "pic").length < 8) {      // not many pictures yet: real photographs of rocks hold the places
       const rocks = shuffle(await natureFor("rocks").catch(() => [])).slice(0, 10);
       rocks.forEach((w) => items.push({ t: "pic", src: w.thumb, rock: true }));
     }
@@ -3987,7 +4004,7 @@
 
   function sortedThings() {
     let list = things.slice();
-    const onPage = new Set(sheets.flatMap((x) => x.cells).filter(Boolean));
+    const onPage = new Set(sheets.flatMap((x) => x.cells || []).filter(Boolean));
     if (thingsView.tag === ":onpage") list = list.filter((t) => onPage.has(t.id));
     else if (thingsView.tag === ":offpage") list = list.filter((t) => !onPage.has(t.id));
     else if (thingsView.tag === "rocks" && !things.some((t) => t.tags.includes("rocks"))) list = list.filter(isRock);
@@ -4089,9 +4106,10 @@
       </div>
       ${tags.length ? `<div class="g-row g-tabs g-ttags"><button type="button" data-tag="" class="${thingsView.tag ? "" : "on"}">all</button>${tags.map((t) => `<button type="button" data-tag="${esc(t)}" class="${thingsView.tag === t ? "on" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
       ${(() => {      // how many are on 8 by 11 pages already, and how many are left for new pages
-        const onPage = new Set(sheets.flatMap((x) => x.cells).filter(Boolean)), used = things.filter((t) => onPage.has(t.id)).length, left = things.length - used;
-        if (!sheets.length || !things.length) return "";
-        const cur = sheets.find((x) => x.id === sheetState.cur) || sheets[sheets.length - 1], per = cur.cols * cur.rows;
+        const onPage = new Set(sheets.flatMap((x) => x.cells || []).filter(Boolean)), used = things.filter((t) => onPage.has(t.id)).length, left = things.length - used;
+        const letters = sheets.filter((x) => x.format !== "post");
+        if (!letters.length || !things.length) return "";
+        const cur = letters.find((x) => x.id === sheetState.cur) || letters[letters.length - 1], per = cur.cols * cur.rows;
         return `<div class="g-row g-tabs g-ttags g-tpages"><button type="button" data-tag=":onpage" class="${thingsView.tag === ":onpage" ? "on" : ""}">on a page · ${used}</button><button type="button" data-tag=":offpage" class="${thingsView.tag === ":offpage" ? "on" : ""}">not on a page yet · ${left}</button><span class="rm-why">${left >= per ? `enough for ${Math.floor(left / per)} more full page${Math.floor(left / per) === 1 ? "" : "s"}` : `${per - left} more to fill a page of ${per}`}</span></div>`;
       })()}
       <div class="g-things${thingsView.show === "photo" ? " photo" : ""}" id="rm-things"></div>
@@ -4101,7 +4119,7 @@
     // the pixel picture's size: whole screen pixels per pixel, as big as fits in the 3 x 3 square
     const dpr = window.devicePixelRatio || 1;
     grid.style.setProperty("--pxs", Math.floor(GRID_SIZE * 3 * dpr / PIXELS) * PIXELS / dpr + "px");
-    const onPageNow = new Set(sheets.flatMap((x) => x.cells).filter(Boolean));
+    const onPageNow = new Set(sheets.flatMap((x) => x.cells || []).filter(Boolean));
     grid.innerHTML = list.map((t) => `<button type="button" class="g-thing${onPageNow.has(t.id) ? " onpage" : ""}" data-id="${t.id}" title="${esc(t.title)}${onPageNow.has(t.id) ? " (on a page)" : ""}"><img src="${thingsView.show === "photo" ? "" : t.pixel}" alt="${esc(t.title)}" draggable="false"></button>`).join("")
       || `<p class="rm-empty">${things.length ? "nothing with that tag." : "upload a photo of something on a white background."}</p>`;
     if (thingsView.show === "photo") grid.querySelectorAll(".g-thing").forEach(async (b) => { const u = await cutUrl(things.find((t) => t.id === b.dataset.id)); const im = b.querySelector("img"); if (u) im.src = u; else im.src = things.find((t) => t.id === b.dataset.id).pixel; });
@@ -4404,19 +4422,305 @@
     return cv;
   }
 
+  /* ============================================================
+     3 × 4 POSTS (made on the 8 by 11 page): a tall picture the shape of an
+     Instagram post (1080 × 1440). Put up things from your collection, your
+     grids, pixel art, saved pictures or a picture from your computer; move
+     them, make them bigger or smaller; draw on top; download it.
+     ============================================================ */
+  const POST_W = 1080, POST_H = 1440, POST_DRAW = 4;        // the drawing layer: one drawing pixel = 4 post pixels
+  const newPost = () => ({ id: uid().replace(/[^a-z0-9]/g, ""), format: "post", name: "post " + (sheets.filter((x) => x.format === "post").length + 1), cells: [], items: [],
+    bg: "#ffffff", lines: false, snap: true, pics: true, drawOn: true, draw: "", thumb: "", updated: new Date().toISOString() });
+  // a grid as a picture (its real proportions), for posts
+  const gridImage = (pc, max) => {
+    const k = max / Math.max(pc.wIn, pc.hIn), cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(pc.wIn * k)); cv.height = Math.max(1, Math.round(pc.hIn * k));
+    const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+    const cw = cv.width / pc.cols, ch = cv.height / pc.rows;
+    pc.cells.forEach((h, i) => { if (h) { c.fillStyle = h; c.fillRect((i % pc.cols) * cw, Math.floor(i / pc.cols) * ch, cw + 0.5, ch + 0.5); } });
+    c.strokeStyle = "rgba(0,0,0,.18)"; c.lineWidth = 1;
+    for (let x = 0; x <= pc.cols; x++) { c.beginPath(); c.moveTo(Math.round(x * cw) + 0.5, 0); c.lineTo(Math.round(x * cw) + 0.5, cv.height); c.stroke(); }
+    for (let y = 0; y <= pc.rows; y++) { c.beginPath(); c.moveTo(0, Math.round(y * ch) + 0.5); c.lineTo(cv.width, Math.round(y * ch) + 0.5); c.stroke(); }
+    return cv.toDataURL("image/png");
+  };
+  const postItemSrc = async (it) => {
+    if (it.kind === "thing") { const t = things.find((x) => x.id === it.ref); return t ? (it.show === "pixel" ? t.pixel : (await cutUrl(t)) || t.pixel) : ""; }
+    if (it.kind === "grid") { const p = pieces.find((x) => x.id === it.ref); return p ? gridImage(p, 1080) : ""; }
+    if (it.kind === "pixel") { const p = pixels.find((x) => x.id === it.ref); return p ? pixelPicture(p) : ""; }
+    if (it.kind === "file") return wallFileUrl(it.ref);
+    return it.ref || "";
+  };
+  const sharp = (it) => it.kind === "pixel" || (it.kind === "thing" && it.show === "pixel");
+  async function postPicture(sh, scale) {
+    const cv = document.createElement("canvas"); cv.width = Math.round(POST_W * scale); cv.height = Math.round(POST_H * scale);
+    const c = cv.getContext("2d"); c.fillStyle = sh.bg || "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+    let skipped = 0;
+    if (sh.pics !== false) for (const it of sh.items) {
+      const src = await postItemSrc(it); if (!src) continue;
+      const im = await new Promise((ok) => { const m = new Image(); m.crossOrigin = /^https?:/i.test(src) ? "anonymous" : null; m.referrerPolicy = "no-referrer"; m.onload = () => ok(m); m.onerror = () => ok(null); m.src = src; });
+      if (!im) { skipped++; continue; }
+      c.imageSmoothingEnabled = !sharp(it);
+      c.drawImage(im, it.x * scale, it.y * scale, it.w * scale, it.h * scale);
+    }
+    c.imageSmoothingEnabled = true;
+    if (sh.lines) {
+      c.strokeStyle = "rgba(0,0,0,.2)"; c.lineWidth = Math.max(1, scale);
+      const step = POST_W / 12 * scale;
+      for (let x = step; x < cv.width - 1; x += step) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, cv.height); c.stroke(); }
+      for (let y = step; y < cv.height - 1; y += step) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(cv.width, Math.round(y) + 0.5); c.stroke(); }
+    }
+    if (sh.drawOn !== false && sh.draw) {
+      const im = await new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = sh.draw; });
+      if (im) { c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, cv.width, cv.height); }
+    }
+    cv.skipped = skipped;
+    return cv;
+  }
+
+  function showPost(sh) {
+    const v = $("rm-view"), G = GRID_SIZE;
+    let sel = null, tool = "pen", mode = sheetState.mode === "draw" ? "draw" : "arrange";
+    const src = sheetState.postSrc || "things";
+    v.innerHTML = `
+      <div class="g-row g-stop">
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? " (3 × 4)" : ""}</option>`).join("")}</select>
+        <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option></select>
+        <button type="button" id="rm-scopy">copy</button>
+        <button type="button" id="rm-spng" title="1080 × 1440, the size Instagram uses">download</button>
+        <button type="button" id="rm-sdel" class="rm-why">delete</button>
+      </div>
+      <div class="g-row g-slayers">
+        <label class="rm-why">background <input type="color" id="rm-pbg" value="${esc(sh.bg || "#ffffff")}"></label>
+        <span class="rm-why">layers</span>
+        <label><input type="checkbox" id="rm-spics"${sh.pics !== false ? " checked" : ""}> pictures</label>
+        <label><input type="checkbox" id="rm-slines"${sh.lines ? " checked" : ""}> grid</label>
+        <label><input type="checkbox" id="rm-sdrawon"${sh.drawOn !== false ? " checked" : ""}> drawing</label>
+        <label class="rm-why"><input type="checkbox" id="rm-psnap"${sh.snap !== false ? " checked" : ""}> line up</label>
+        <span class="g-tabs"><button type="button" data-smode="arrange">arrange</button><button type="button" data-smode="draw">draw</button></span>
+        <span class="rm-why" id="rm-scount"></span>
+      </div>
+      <div class="g-row g-sdtools" id="rm-sdtools" hidden>
+        <span class="g-tabs"><button type="button" data-stool="pen">pen</button><button type="button" data-stool="erase">eraser</button></span>
+        <select id="rm-sbrush" aria-label="pen size">${[1, 2, 3, 4, 6].map((n) => `<option value="${n}"${(sheetState.brush || 1) === n ? " selected" : ""}>${n} px</option>`).join("")}</select>
+        <input type="color" id="rm-scolor" value="${sheetState.color || "#000000"}" aria-label="color">
+        <button type="button" id="rm-sundo">undo</button><button type="button" id="rm-sdclear" class="rm-why">clear drawing</button>
+      </div>
+      <div class="g-row g-psel" id="rm-psel"></div>
+      <div class="g-swork">
+        <div class="g-post" id="rm-post"><div class="g-plines"></div></div>
+        <div class="g-sside">
+          <div class="g-row g-tabs g-stags">${[["things", "collection"], ["grids", "grids"], ["pixel", "pixel art"], ["saved", "saved pictures"]].map(([k, l]) => `<button type="button" data-psrc="${k}"${k === src ? ' class="on"' : ""}>${l}</button>`).join("")}<label class="g-upload">a picture<input type="file" accept="image/*" multiple hidden id="rm-pfile"></label></div>
+          <div class="g-sthings g-psrc" id="rm-psrc"></div>
+          <p class="rm-why">drag a picture onto the post, or tap it to put it in the middle. drag to move, the corner to make bigger or smaller.</p>
+        </div>
+        <div class="g-sswatch" id="rm-sswatch" hidden></div>
+      </div>`;
+    const post = $("rm-post");
+    let S = 1;          // screen pixels per post pixel
+    const snapTo = (n) => sh.snap !== false ? Math.round(n / 45) * 45 : Math.round(n);
+    const touch = () => { sh.updated = new Date().toISOString(); saveSheets(); thumbSoon(); $("rm-scount").textContent = `${sh.items.length} picture${sh.items.length === 1 ? "" : "s"} · saved ✓`; };
+    let thumbT = 0;
+    const thumbSoon = () => { clearTimeout(thumbT); thumbT = setTimeout(async () => { try { const cv = await postPicture(sh, 0.1); sh.thumb = cv.toDataURL("image/jpeg", 0.8); saveSheets(); } catch (e) {} }, 1500); };
+    const els = new Map();
+    const drawItem = async (it) => {
+      let el = els.get(it.id);
+      if (!el) {
+        el = document.createElement("div"); el.className = "g-pitem"; el.dataset.id = it.id;
+        el.innerHTML = `<img alt="" draggable="false"><i class="g-whandle" aria-hidden="true"></i>`;
+        post.insertBefore(el, dcv); els.set(it.id, el);
+        const s = await postItemSrc(it), img = el.querySelector("img");
+        img.referrerPolicy = "no-referrer"; if (s) img.src = s; else el.classList.add("g-wgone");
+      }
+      el.querySelector("img").style.imageRendering = sharp(it) ? "pixelated" : "";
+      el.style.left = it.x * S + "px"; el.style.top = it.y * S + "px"; el.style.width = it.w * S + "px"; el.style.height = it.h * S + "px";
+      el.style.zIndex = sh.items.indexOf(it) + 1;
+      el.classList.toggle("on", sel === it);
+    };
+    const drawAll = () => {
+      const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - 6 * G) * 3 / 4));
+      const w = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2));     // stays 3 × 4 and on the grid
+      S = w / POST_W;
+      post.style.width = w + "px"; post.style.height = w * 4 / 3 + "px"; post.style.background = sh.bg || "#fff";
+      post.style.setProperty("--pstep", w / 12 + "px");
+      post.classList.toggle("lines", !!sh.lines); post.classList.toggle("nopics", sh.pics === false);
+      dcv.style.display = sh.drawOn === false ? "none" : "";
+      els.forEach((el, id) => { if (!sh.items.some((i) => i.id === id)) { el.remove(); els.delete(id); } });
+      sh.items.forEach(drawItem);
+      drawSel();
+      $("rm-scount").textContent = `${sh.items.length} picture${sh.items.length === 1 ? "" : "s"} · saved ✓`;
+    };
+    const drawSel = () => {
+      els.forEach((el, id) => el.classList.toggle("on", !!sel && sel.id === id));
+      const box = $("rm-psel");
+      if (!sel) { box.innerHTML = ""; return; }
+      box.innerHTML = `<button type="button" data-ps="front">to front</button><button type="button" data-ps="back">to back</button><button type="button" data-ps="copy">copy</button>
+        ${sel.kind === "thing" ? `<button type="button" data-ps="show">${sel.show === "pixel" ? "photo" : "pixels"}</button>` : ""}
+        <button type="button" data-ps="fill" title="as wide as the post">full width</button><button type="button" data-ps="center">center</button>
+        <button type="button" data-ps="down" class="rm-why">take off</button>`;
+      box.querySelectorAll("[data-ps]").forEach((b) => b.addEventListener("click", () => {
+        const k = b.dataset.ps, i = sh.items.indexOf(sel);
+        if (k === "front") { sh.items.splice(i, 1); sh.items.push(sel); }
+        else if (k === "back") { sh.items.splice(i, 1); sh.items.unshift(sel); }
+        else if (k === "copy") { const c = { ...sel, id: uid(), x: sel.x + 45, y: sel.y + 45 }; sh.items.push(c); sel = c; }
+        else if (k === "show") { sel.show = sel.show === "pixel" ? "photo" : "pixel"; const el = els.get(sel.id); if (el) { el.remove(); els.delete(sel.id); } }
+        else if (k === "fill") { const ar = sel.w / sel.h; sel.x = 0; sel.w = POST_W; sel.h = Math.round(POST_W / ar); }
+        else if (k === "center") { sel.x = Math.round((POST_W - sel.w) / 2); sel.y = Math.round((POST_H - sel.h) / 2); }
+        else if (k === "down") { sh.items.splice(i, 1); sel = null; }
+        touch(); drawAll();
+      }));
+    };
+    const ratioOf = (s) => new Promise((ok) => { if (!s) return ok(1); const m = new Image(); m.referrerPolicy = "no-referrer"; m.onload = () => ok(m.naturalWidth / m.naturalHeight || 1); m.onerror = () => ok(1); m.src = s; });
+    const add = async (it, at) => {
+      const ar = await ratioOf(await postItemSrc(it)), w = it.kind === "thing" ? 360 : 540, h = Math.round(w / ar);
+      const cx = at ? at[0] : POST_W / 2, cy = at ? at[1] : POST_H / 2;
+      const full = { id: uid(), show: "photo", ...it, w, h, x: snapTo(cx - w / 2), y: snapTo(cy - h / 2) };
+      sh.items.push(full); sel = full; touch(); drawAll();
+    };
+
+    /* ---- where pictures come from ---- */
+    const sources = (k) => k === "things" ? things.map((t) => ({ kind: "thing", ref: t.id, thumb: t.pixel, px: true, title: t.title }))
+      : k === "grids" ? pieces.map((p) => ({ kind: "grid", ref: p.id, thumb: gridThumb(p), title: p.name }))
+      : k === "pixel" ? pixels.map((p) => ({ kind: "pixel", ref: p.id, thumb: pixelPicture(p), px: true, title: p.name }))
+      : collection.filter((w) => w.img || w.thumb).slice().reverse().map((w) => ({ kind: "pic", ref: w.img || w.thumb, thumb: w.thumb || w.img, title: w.title || "" }));
+    let list = [];
+    const drawSrc = (k) => {
+      sheetState.postSrc = k; saveSheets();
+      v.querySelectorAll("[data-psrc]").forEach((b) => b.classList.toggle("on", b.dataset.psrc === k));
+      list = sources(k);
+      $("rm-psrc").innerHTML = list.map((x, i) => `<button type="button" draggable="true" data-pi="${i}" title="${esc(x.title)}"><img src="${esc(x.thumb)}" alt="" draggable="false" referrerpolicy="no-referrer"${x.px ? "" : ' style="image-rendering:auto"'}></button>`).join("") || `<p class="rm-empty">nothing here yet.</p>`;
+    };
+    v.querySelectorAll("[data-psrc]").forEach((b) => b.addEventListener("click", () => drawSrc(b.dataset.psrc)));
+    $("rm-psrc").addEventListener("click", (e) => { const b = e.target.closest("[data-pi]"); if (b) { const x = list[+b.dataset.pi]; add({ kind: x.kind, ref: x.ref }); } });
+    let dragIt = null;
+    $("rm-psrc").addEventListener("dragstart", (e) => { const b = e.target.closest("[data-pi]"); if (!b) return; dragIt = list[+b.dataset.pi]; e.dataTransfer.setData("text/plain", "pic"); e.dataTransfer.effectAllowed = "copy"; });
+    const toPost = (cx, cy) => { const r = post.getBoundingClientRect(); return [(cx - r.left) / S, (cy - r.top) / S]; };
+    post.addEventListener("dragover", (e) => { e.preventDefault(); post.classList.add("drop"); });
+    post.addEventListener("dragleave", () => post.classList.remove("drop"));
+    post.addEventListener("drop", async (e) => {
+      e.preventDefault(); post.classList.remove("drop");
+      const at = toPost(e.clientX, e.clientY);
+      if (dragIt) { const x = dragIt; dragIt = null; return add({ kind: x.kind, ref: x.ref }, at); }
+      for (const f of [...e.dataTransfer.files].filter((f) => /^image\//.test(f.type))) { const kept = await wallKeep(f); if (kept) await add({ kind: "file", ref: kept.file }, at); }
+    });
+    $("rm-pfile").addEventListener("change", async (e) => { for (const f of [...e.target.files]) { const kept = await wallKeep(f); if (kept) await add({ kind: "file", ref: kept.file }); } e.target.value = ""; });
+
+    /* ---- moving and sizing ---- */
+    let act = null;
+    post.addEventListener("pointerdown", (e) => {
+      if (mode === "draw") return;
+      const el = e.target.closest(".g-pitem"), it = el && sh.items.find((i) => i.id === el.dataset.id);
+      if (!it) { if (sel) { sel = null; drawSel(); } return; }
+      e.preventDefault(); post.setPointerCapture(e.pointerId);
+      if (sel !== it) { sel = it; drawSel(); }
+      act = { it, size: e.target.classList.contains("g-whandle"), x: e.clientX, y: e.clientY, ix: it.x, iy: it.y, iw: it.w, ih: it.h, moved: false };
+    });
+    post.addEventListener("pointermove", (e) => {
+      if (!act) return;
+      const dx = (e.clientX - act.x) / S, dy = (e.clientY - act.y) / S, it = act.it; act.moved = true;
+      if (act.size) { it.w = Math.max(45, snapTo(act.iw + dx)); it.h = Math.max(10, Math.round(it.w * act.ih / act.iw)); }
+      else { it.x = snapTo(act.ix + dx); it.y = snapTo(act.iy + dy); }
+      drawItem(it);
+    });
+    const up = () => { if (act) { if (act.moved) touch(); act = null; } };
+    post.addEventListener("pointerup", up); post.addEventListener("pointercancel", up);
+    const keys = (e) => {
+      if (root.dataset.page !== "sheet" || !document.getElementById("rm-post")) return document.removeEventListener("keydown", keys);
+      if (/input|select|textarea/i.test(e.target.tagName)) return;
+      if (mode === "draw" && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); $("rm-sundo").click(); return; }
+      if (!sel) return;
+      if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); sh.items = sh.items.filter((i) => i !== sel); sel = null; touch(); drawAll(); return; }
+      const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (mv) { e.preventDefault(); const st = sh.snap !== false ? 45 : (e.shiftKey ? 10 : 1); sel.x += mv[0] * st; sel.y += mv[1] * st; drawItem(sel); touch(); }
+    };
+    document.addEventListener("keydown", keys);
+
+    /* ---- drawing on top ---- */
+    const DW = POST_W / POST_DRAW, DH = POST_H / POST_DRAW;
+    const dcv = document.createElement("canvas"); dcv.width = DW; dcv.height = DH; dcv.className = "g-sdraw";
+    post.appendChild(dcv);
+    const dctx = dcv.getContext("2d", { willReadFrequently: true });
+    if (sh.draw) { const m = new Image(); m.onload = () => dctx.drawImage(m, 0, 0); m.src = sh.draw; }
+    const dundo = []; let stroke = null;
+    const keepDrawing = () => { const d = dctx.getImageData(0, 0, DW, DH).data; let any = false; for (let i = 3; i < d.length; i += 4) if (d[i]) { any = true; break; } sh.draw = any ? dcv.toDataURL("image/png") : ""; touch(); };
+    const dot = (x, y) => { const n = sheetState.brush || 1, x0 = x - Math.floor((n - 1) / 2), y0 = y - Math.floor((n - 1) / 2); if (tool === "erase") dctx.clearRect(x0, y0, n, n); else { dctx.fillStyle = sheetState.color || "#000"; dctx.fillRect(x0, y0, n, n); } };
+    const line = (a, b) => { let [x0, y0] = a; const [x1, y1] = b, dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let err = dx + dy;
+      for (;;) { dot(x0, y0); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } } };
+    const at = (e) => { const r = dcv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * DW), Math.floor((e.clientY - r.top) / r.height * DH)]; };
+    dcv.addEventListener("pointerdown", (e) => { if (mode !== "draw") return; e.preventDefault(); dcv.setPointerCapture(e.pointerId); dundo.push(dctx.getImageData(0, 0, DW, DH)); if (dundo.length > 20) dundo.shift(); stroke = at(e); dot(...stroke); });
+    dcv.addEventListener("pointermove", (e) => { if (!stroke) return; const p = at(e); line(stroke, p); stroke = p; });
+    const endStroke = () => { if (stroke) { stroke = null; keepDrawing(); } };
+    dcv.addEventListener("pointerup", endStroke); dcv.addEventListener("pointercancel", endStroke);
+    $("rm-sundo").addEventListener("click", () => { if (!dundo.length) return; dctx.putImageData(dundo.pop(), 0, 0); keepDrawing(); });
+    const dclr = $("rm-sdclear");
+    dclr.addEventListener("click", () => { if (!confirmTwice(dclr, "clear it?")) return; dundo.push(dctx.getImageData(0, 0, DW, DH)); dctx.clearRect(0, 0, DW, DH); keepDrawing(); });
+    const markMode = () => {
+      v.querySelectorAll("[data-smode]").forEach((b) => b.classList.toggle("on", b.dataset.smode === mode));
+      v.querySelectorAll("[data-stool]").forEach((b) => b.classList.toggle("on", b.dataset.stool === tool));
+      $("rm-sdtools").hidden = $("rm-sswatch").hidden = mode !== "draw";
+      post.classList.toggle("drawing", mode === "draw");
+      if (mode === "draw") { sel = null; drawSel(); if (sh.drawOn === false) { sh.drawOn = true; $("rm-sdrawon").checked = true; touch(); drawAll(); } }
+    };
+    const pal = palettes.flatMap((p) => p.hexes), bank = [...new Set(byHue([...new Set(colors.map((c) => c.hex))].map((hex) => ({ hex }))).map((c) => c.hex))];
+    $("rm-sswatch").innerHTML = [...new Set(["#000000", "#ffffff", ...pal, ...bank])].map((h) => `<button type="button" data-sc="${esc(h)}" style="background:${esc(h)}" title="${esc(h)}"></button>`).join("");
+    $("rm-sswatch").addEventListener("click", (e) => { const b = e.target.closest("[data-sc]"); if (!b) return; sheetState.color = b.dataset.sc; $("rm-scolor").value = b.dataset.sc; tool = "pen"; saveSheets(); markMode(); });
+    $("rm-scolor").addEventListener("input", (e) => { sheetState.color = e.target.value; tool = "pen"; saveSheets(); markMode(); });
+    $("rm-sbrush").addEventListener("change", (e) => { sheetState.brush = +e.target.value; saveSheets(); });
+    v.querySelectorAll("[data-smode]").forEach((b) => b.addEventListener("click", () => { mode = b.dataset.smode; sheetState.mode = mode; saveSheets(); markMode(); }));
+    v.querySelectorAll("[data-stool]").forEach((b) => b.addEventListener("click", () => { tool = b.dataset.stool; markMode(); }));
+
+    /* ---- the post itself ---- */
+    $("rm-pbg").addEventListener("input", (e) => { sh.bg = e.target.value; post.style.background = sh.bg; touch(); });
+    $("rm-spics").addEventListener("change", (e) => { sh.pics = e.target.checked; touch(); drawAll(); });
+    $("rm-slines").addEventListener("change", (e) => { sh.lines = e.target.checked; touch(); drawAll(); });
+    $("rm-sdrawon").addEventListener("change", (e) => { sh.drawOn = e.target.checked; touch(); drawAll(); });
+    $("rm-psnap").addEventListener("change", (e) => { sh.snap = e.target.checked; touch(); });
+    sheetsToolbar(sh);
+    $("rm-spng").addEventListener("click", async (e) => {
+      e.target.textContent = "making…";
+      const cv = await postPicture(sh, 1);
+      cv.toBlob((b) => {
+        e.target.textContent = "download";
+        if (!b) { $("rm-scount").textContent = "one of the pictures is from a site that won't let it be saved into a download. take it off and try again."; return; }
+        const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (sh.name || "post").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") + ".png"; a.click();
+        if (cv.skipped) $("rm-scount").textContent = `${cv.skipped} picture${cv.skipped === 1 ? "" : "s"} couldn't be added to the download (the site they're from doesn't allow it).`;
+      }, "image/png");
+    });
+
+    drawSrc(src); markMode(); drawAll();
+    window.onresize = () => { if (root.dataset.page === "sheet" && document.getElementById("rm-post")) { clearTimeout(showPost.rt); showPost.rt = setTimeout(drawAll, 150); } };
+  }
+
+  // the parts of the top row that work the same for pages and posts
+  function sheetsToolbar(sh) {
+    $("rm-sname").addEventListener("change", (e) => { sh.name = e.target.value.trim() || sh.name; sh.updated = new Date().toISOString(); saveSheets(); showSheet(); });
+    $("rm-spick").addEventListener("change", (e) => { sheetState.cur = e.target.value; saveSheets(); showSheet(); });
+    $("rm-snew").addEventListener("change", (e) => {
+      const f = e.target.value; if (!f) return;
+      let s2;
+      if (f === "post") s2 = newPost();
+      else { s2 = newSheet(); if (sh.format !== "post") Object.assign(s2, { cols: sh.cols, rows: sh.rows, gap: sh.gap, cells: Array(sh.cols * sh.rows).fill(""), show: sh.show, lines: sh.lines, caption: sh.caption }); }
+      sheets.push(s2); sheetState.cur = s2.id; saveSheets(); showSheet();
+    });
+    $("rm-scopy").addEventListener("click", () => { const s2 = { ...JSON.parse(JSON.stringify(sh)), id: uid().replace(/[^a-z0-9]/g, ""), name: sh.name + " copy", updated: new Date().toISOString() }; sheets.push(s2); sheetState.cur = s2.id; saveSheets(); showSheet(); });
+    const del = $("rm-sdel");
+    del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; sheets = sheets.filter((x) => x !== sh); sheetState.cur = sheets.length ? sheets[sheets.length - 1].id : ""; saveSheets(); showSheet(); });
+  }
+
   function showSheet() {
     const v = $("rm-view"), G = GRID_SIZE;
     if (!sheets.length) { sheets.push(newSheet()); sheetState.cur = sheets[0].id; saveSheets(); }
     let sh = sheets.find((x) => x.id === sheetState.cur) || sheets[sheets.length - 1];
     sheetState.cur = sh.id;
+    if (sh.format === "post") return showPost(sh);
     let picked = null;          // a thing you tapped, waiting for a square
     const tags = [...new Set(things.flatMap((t) => t.tags || []))].sort();
     const hasRocks = things.some(isRock) && !tags.includes("rocks");
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your sheets">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? " (3 × 4)" : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
-        <button type="button" id="rm-snew">new</button><button type="button" id="rm-scopy">copy</button>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option></select><button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-sprint">print</button><button type="button" id="rm-spng" title="a picture of the page, 300 dots to an inch">download</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
@@ -4461,7 +4765,7 @@
     const touch = () => { sh.updated = new Date().toISOString(); saveSheets(); count(); };
     const count = () => {
       const n = sh.cells.filter(Boolean).length, all = sh.cols * sh.rows;
-      const onPage = new Set(sheets.flatMap((x) => x.cells).filter(Boolean)), left = things.filter((t) => !onPage.has(t.id)).length;
+      const onPage = new Set(sheets.flatMap((x) => x.cells || []).filter(Boolean)), left = things.filter((t) => !onPage.has(t.id)).length;
       $("rm-scount").textContent = `${n} of ${all}${n < all ? ` · ${all - n} empty` : " · full"} · ${left} thing${left === 1 ? "" : "s"} not on a page yet · saved ✓`;
     };
     const srcCache = new Map();
@@ -4565,12 +4869,7 @@
     });
     const clr = $("rm-sclear");
     clr.addEventListener("click", () => { if (!confirmTwice(clr, "empty it?")) return; sh.cells = sh.cells.map(() => ""); touch(); drawPaper(); drawThings(); });
-    $("rm-sname").addEventListener("change", (e) => { sh.name = e.target.value.trim() || sh.name; touch(); showSheet(); });
-    $("rm-spick").addEventListener("change", (e) => { sheetState.cur = e.target.value; saveSheets(); showSheet(); });
-    $("rm-snew").addEventListener("click", () => { const s2 = newSheet(); Object.assign(s2, { cols: sh.cols, rows: sh.rows, gap: sh.gap, cells: Array(sh.cols * sh.rows).fill(""), show: sh.show, lines: sh.lines, caption: sh.caption }); sheets.push(s2); sheetState.cur = s2.id; saveSheets(); showSheet(); });
-    $("rm-scopy").addEventListener("click", () => { const s2 = { ...JSON.parse(JSON.stringify(sh)), id: uid().replace(/[^a-z0-9]/g, ""), name: sh.name + " copy" }; sheets.push(s2); sheetState.cur = s2.id; saveSheets(); showSheet(); });
-    const del = $("rm-sdel");
-    del.addEventListener("click", () => { if (!confirmTwice(del, "delete?")) return; sheets = sheets.filter((x) => x !== sh); sheetState.cur = sheets.length ? sheets[sheets.length - 1].id : ""; saveSheets(); showSheet(); });
+    sheetsToolbar(sh);
 
     /* ---- print (real size) and download ---- */
     $("rm-spng").addEventListener("click", async (e) => {
@@ -4702,7 +5001,8 @@
     const out = [];
     pieces.forEach((p) => out.push({ at: p.updated, kind: "grid", name: p.name, thumb: gridThumb(p), frame: true, sub: `${p.cells.filter((c) => !c).length ? p.cells.filter((c) => !c).length + " empty" : "all filled"}`,
       go: () => { gridState.cur = p.id; savePieces(); location.hash = "#grids"; } }));
-    sheets.forEach((s) => { const n = s.cells.filter(Boolean).length; out.push({ at: s.updated, kind: "8 by 11", name: s.name, sheet: s, sub: `${n} of ${s.cols * s.rows}`,
+    sheets.forEach((s) => { if (s.format === "post") { out.push({ at: s.updated, kind: "3 × 4 post", name: s.name, thumb: s.thumb, frame: true, sub: `${s.items.length} picture${s.items.length === 1 ? "" : "s"}`, go: () => { sheetState.cur = s.id; saveSheets(); location.hash = "#sheet"; } }); return; }
+      const n = s.cells.filter(Boolean).length; out.push({ at: s.updated, kind: "8 by 11", name: s.name, sheet: s, sub: `${n} of ${s.cols * s.rows}`,
       go: () => { sheetState.cur = s.id; saveSheets(); location.hash = "#sheet"; } }); });
     pixels.forEach((p) => out.push({ at: p.updated, kind: "pixel art", name: p.name, thumb: pixelPicture(p), px: true, sub: `${p.w} × ${p.h}`,
       go: () => { pxState.cur = p.id; savePx(); location.hash = "#pixel"; } }));
