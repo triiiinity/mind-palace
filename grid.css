@@ -743,8 +743,5 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-ftext b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-ftext span { color: #888; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-fwhen { color: #888; font-size: 11px; padding-right: 10px; flex: none; }
-/* collection: things already on an 8 by 11 page get a small corner mark */
-.g-thing.onpage { position: relative; }
-.g-thing.onpage::after { content: ""; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; background: #000; }
 .g-tpages { gap: 0 12px; flex-wrap: wrap; }
 .g-fpic img.frame { box-shadow: 0 0 0 1px #ccc; }
