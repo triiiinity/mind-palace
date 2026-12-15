@@ -613,3 +613,37 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-xnew button { width: auto; padding: 0 8px; }
 .room .g-ptop select#rm-xsize { max-width: calc(var(--g) * 5); }
 .g-pleft { flex: 1 1 auto; min-width: 0; }
+
+/* ---------- studio wall ---------- */
+.g-wtop, .g-wadd { gap: 0 14px; flex-wrap: wrap; }
+.room .g-wtop input#rm-wname { width: calc(var(--g) * 6); }
+.room .g-wtop select { max-width: calc(var(--g) * 6); }
+.g-wzoom { display: inline-flex; gap: 0 10px; }
+.g-wtop button.on { text-decoration: underline; text-underline-offset: 3px; color: var(--ink); }
+.g-wsel { gap: 0 14px; min-height: var(--g); }
+.g-wpick { max-height: calc(var(--g) * 6); }
+.g-wswatches { margin-bottom: var(--g); }
+.g-wall {
+  position: relative; overflow: hidden; outline: none; touch-action: none; cursor: grab;
+  height: max(calc(var(--g) * 14), round(down, calc(100vh - var(--g) * 7), var(--g)));
+  margin-right: var(--g);
+  background-color: #fff; box-shadow: 0 0 0 1px var(--gl);
+  background-image: linear-gradient(to right, rgba(0,0,0,.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.05) 1px, transparent 1px);
+}
+.g-wall.g-wplain { background-image: none; }
+.g-wall.drop { box-shadow: 0 0 0 2px var(--tone-dark); }
+.g-wall:active { cursor: grabbing; }
+.g-wlayer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.g-witem { position: absolute; cursor: move; user-select: none; -webkit-user-select: none; }
+.g-witem > img { display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.g-witem.on { outline: calc(2px / var(--wz, 1)) solid #000; outline-offset: calc(2px / var(--wz, 1)); }
+.g-witem.g-wgone { background: repeating-linear-gradient(45deg, #f3f3f3 0 6px, #fff 6px 12px); box-shadow: inset 0 0 0 1px var(--gl); }
+.g-whandle { display: none; position: absolute; right: calc(-9px / var(--wz, 1)); bottom: calc(-9px / var(--wz, 1)); width: calc(18px / var(--wz, 1)); height: calc(18px / var(--wz, 1)); background: #fff; box-shadow: inset 0 0 0 calc(2px / var(--wz, 1)) #000; cursor: nwse-resize; z-index: 2; }
+.g-witem.on .g-whandle { display: block; }
+.g-w-color .g-wlabel { position: absolute; left: 0; bottom: -22px; font-size: 12px; color: var(--muted, #888); white-space: nowrap; }
+.g-w-note { background: #fff; box-shadow: inset 0 0 0 1px var(--gl); }
+.g-wnote { width: 100%; height: 100%; padding: 6px 8px; overflow: hidden; outline: none; line-height: 1.4; cursor: text; }
+.g-whint { position: absolute; left: var(--g); top: var(--g); margin: 0; color: #999; pointer-events: none; }
+@media (max-width: 700px) { .g-wall { margin-right: 0; height: max(calc(var(--g) * 14), round(down, calc(100vh - var(--g) * 10), var(--g))); } }
+.g-wadd .g-tabs { flex-wrap: wrap; gap: 0 14px; }
+.g-wadd button, .g-wtop button, .g-wsel button { white-space: nowrap; }

@@ -273,7 +273,7 @@
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
   const PAGE_LIST = [["home", "home"], ["collection", "collection"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
-    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["save", "save code"], ["star", "today's stars"]];
+    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
   const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "picker", progress: "order", notes: "home",
@@ -332,7 +332,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall })[page]();
     drawTrail(page);
     closeMachine();
     drawGarden();
@@ -1772,7 +1772,7 @@
 
   function exportData() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls };
   }
 
   function exportAll() {
@@ -1804,6 +1804,7 @@
     if (d.things) { things = merge(things, d.things, "id"); dedupeThings(); store.set("things", things); }
     if (d.birth && !store.get("birth", null)) store.set("birth", d.birth);
     if (d.pixels) { pixels = merge(pixels, d.pixels, "id"); store.set("pixels", pixels); }
+    if (d.walls) { walls = merge(walls, d.walls, "id"); store.set("walls", walls); }
     if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
@@ -4221,6 +4222,314 @@
   }
   let pxRefImg = null, pxRefUrl = "";                 // the reference picture on screen
 
+  /* ============================================================
+     WALL: a studio wall. A big white board to put pictures up next to
+     each other: drop or paste pictures from your computer, paste a link,
+     or put up things you already have (saved pictures, your collection,
+     your pixel art, colors from your color bank, a little note).
+     Drag to move, the corner to make bigger or smaller.
+     Uploaded pictures save here and online under your save code.
+     ============================================================ */
+  let walls = store.get("walls", []);               // {id, name, items: [{id, kind, src|file|thing|pixel|hex|text, x, y, w, h, ar}], updated}
+  let wallState = store.get("wallState", { cur: "", grid: true });
+  const saveWalls = () => { store.set("walls", walls); store.set("wallState", wallState); cloudSoon(); };
+  const wallFileUrls = new Map();
+  async function wallFileUrl(file) {
+    if (wallFileUrls.has(file)) return wallFileUrls.get(file);
+    let blob = await shelfGet(file).catch(() => null);
+    if (!blob && share.code) {
+      try { const r = await fetch(fileUrl(file), { cache: "no-store" }); if (r.ok) { blob = await r.blob(); shelfPut(file, blob).catch(() => {}); } } catch (e) {}
+    }
+    const u = blob ? URL.createObjectURL(blob) : "";
+    if (u) wallFileUrls.set(file, u);
+    return u;
+  }
+  // a picture from your computer: made no bigger than 2000 across, kept here and online
+  async function wallKeep(f) {
+    let blob = f;
+    try {
+      const im = await blobImage(f), iw = im.naturalWidth, ih = im.naturalHeight, k = Math.min(1, 2000 / Math.max(iw, ih));
+      if (k < 1 || f.size > 1500000) {
+        const cv = document.createElement("canvas"); cv.width = Math.round(iw * k); cv.height = Math.round(ih * k);
+        cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+        blob = await canvasBlob(cv, "image/webp", 0.9) || blob;
+      }
+      const file = "w" + uid().replace(/[^a-z0-9]/g, "");
+      await shelfPut(file, blob);
+      if (share.code) fetch(fileUrl(file), { method: "PUT", headers: { "content-type": blob.type || "image/jpeg" }, body: blob }).catch(() => {});
+      wallFileUrls.set(file, URL.createObjectURL(blob));
+      return { file, ar: im.naturalWidth / im.naturalHeight };
+    } catch (e) { return null; }
+  }
+  const pixelPicture = (p) => {        // your pixel art as a picture, one screen pixel per pixel (shown sharp)
+    const cv = document.createElement("canvas"); cv.width = p.w; cv.height = p.h;
+    const c = cv.getContext("2d");
+    p.px.forEach((h, i) => { if (h) { c.fillStyle = h; c.fillRect(i % p.w, Math.floor(i / p.w), 1, 1); } });
+    return cv.toDataURL("image/png");
+  };
+  const imgRatio = (src) => new Promise((ok) => { const im = new Image(); im.referrerPolicy = "no-referrer"; im.onload = () => ok(im.naturalWidth / im.naturalHeight || 1); im.onerror = () => ok(0); im.src = src; });
+
+  function showWall() {
+    const v = $("rm-view"), G = GRID_SIZE;
+    if (!walls.length) { walls.push({ id: uid().replace(/[^a-z0-9]/g, ""), name: "wall 1", items: [], updated: new Date().toISOString() }); wallState.cur = walls[0].id; saveWalls(); }
+    let wl = walls.find((x) => x.id === wallState.cur) || walls[walls.length - 1];
+    wallState.cur = wl.id;
+    let sel = null;
+    const undo = [];
+    v.innerHTML = `
+      <div class="g-row g-wtop">
+        <select id="rm-wpick" aria-label="your walls">${walls.map((x) => `<option value="${x.id}"${x.id === wl.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <input id="rm-wname" value="${esc(wl.name)}" aria-label="name">
+        <button type="button" id="rm-wnew">new wall</button>
+        <button type="button" id="rm-wgrid" title="show the grid and line things up on it">grid</button>
+        <button type="button" id="rm-wundo">undo</button>
+        <span class="g-wzoom"><button type="button" data-wz="-1" aria-label="zoom out">−</button><button type="button" data-wz="0" title="see everything">fit</button><button type="button" data-wz="1" aria-label="zoom in">+</button></span>
+        <button type="button" id="rm-wdel" class="rm-why">delete wall</button>
+      </div>
+      <div class="g-row g-wadd">
+        <span class="rm-why">put up:</span>
+        <label class="g-upload">pictures<input type="file" accept="image/*" multiple hidden id="rm-wfile"></label>
+        <span class="g-tabs">${[["link", "a link"], ["saved", "saved pictures"], ["things", "collection"], ["pixel", "pixel art"], ["colors", "colors"]].map(([k, l]) => `<button type="button" data-wadd="${k}">${l}</button>`).join("")}<button type="button" id="rm-wnote">a note</button></span>
+      </div>
+      <div id="rm-waddsrc"></div>
+      <div class="g-row g-wsel" id="rm-wsel"></div>
+      <div class="g-wall" id="rm-wall" tabindex="0"><div class="g-wlayer" id="rm-wlayer"></div><p class="g-whint" id="rm-whint">drag pictures here from your computer, paste one (⌘V), or use "put up" above.</p></div>`;
+    const wall = $("rm-wall"), layer = $("rm-wlayer");
+    let z = wallState.z || 1, ox = wallState.ox || 0, oy = wallState.oy || 0;
+    const place = () => {
+      layer.style.transform = `translate(${ox}px, ${oy}px) scale(${z})`;
+      layer.style.setProperty("--wz", z);
+      wall.style.backgroundSize = `${G * z}px ${G * z}px`; wall.style.backgroundPosition = `${ox}px ${oy}px`;
+    };
+    let viewSave = 0;
+    const keepView = () => { clearTimeout(viewSave); viewSave = setTimeout(() => { wallState.z = z; wallState.ox = ox; wallState.oy = oy; store.set("wallState", wallState); }, 300); };
+    const zoomAt = (f, cx, cy) => {
+      const r = wall.getBoundingClientRect(), px = cx == null ? r.width / 2 : cx - r.left, py = cy == null ? r.height / 2 : cy - r.top;
+      const nz = Math.max(0.05, Math.min(8, z * f));
+      ox = px - (px - ox) * nz / z; oy = py - (py - oy) * nz / z; z = nz; place(); keepView();
+    };
+    const fitAll = () => {
+      const W = wall.clientWidth, H = wall.clientHeight;
+      if (!wl.items.length) { z = 1; ox = 0; oy = 0; place(); keepView(); return; }
+      const x0 = Math.min(...wl.items.map((i) => i.x)), y0 = Math.min(...wl.items.map((i) => i.y));
+      const x1 = Math.max(...wl.items.map((i) => i.x + i.w)), y1 = Math.max(...wl.items.map((i) => i.y + i.h));
+      z = Math.min(1.5, (W - 2 * G) / (x1 - x0), (H - 2 * G) / (y1 - y0));
+      ox = (W - (x1 - x0) * z) / 2 - x0 * z; oy = (H - (y1 - y0) * z) / 2 - y0 * z; place(); keepView();
+    };
+    const snap = (n) => wallState.grid ? Math.round(n / G) * G : Math.round(n);
+    const touch = () => { wl.updated = new Date().toISOString(); saveWalls(); };
+    const remember = () => { undo.push(JSON.stringify(wl.items)); if (undo.length > 60) undo.shift(); };
+
+    /* ---- what's on the wall ---- */
+    const els = new Map();
+    const drawItem = async (it) => {
+      let el = els.get(it.id);
+      if (!el) {
+        el = document.createElement("div"); el.className = "g-witem g-w-" + it.kind; el.dataset.id = it.id;
+        el.innerHTML = `<i class="g-whandle" aria-hidden="true"></i>`;
+        layer.appendChild(el); els.set(it.id, el);
+        let inner;
+        if (it.kind === "color") { el.style.background = it.hex; el.title = it.hex; inner = document.createElement("span"); inner.className = "g-wlabel"; inner.textContent = it.hex; }
+        else if (it.kind === "note") {
+          inner = document.createElement("div"); inner.className = "g-wnote"; inner.contentEditable = "true"; inner.spellcheck = false; inner.textContent = it.text || "";
+          inner.addEventListener("input", () => { it.text = inner.innerText; touch(); });
+          inner.addEventListener("pointerdown", (e) => { if (sel === it) e.stopPropagation(); });
+        } else {
+          inner = new Image(); inner.alt = ""; inner.draggable = false; inner.referrerPolicy = "no-referrer";
+          if (it.kind === "pixel") inner.style.imageRendering = "pixelated";
+          let src = it.src || "";
+          if (it.kind === "file") src = await wallFileUrl(it.file);
+          else if (it.kind === "thing") { const t = things.find((x) => x.id === it.thing); src = t ? (it.show === "pixel" ? t.pixel : await cutUrl(t)) : ""; inner.style.imageRendering = it.show === "pixel" ? "pixelated" : ""; }
+          else if (it.kind === "pixel") { const p = pixels.find((x) => x.id === it.pixel); src = p ? pixelPicture(p) : ""; }
+          if (src) inner.src = src; else el.classList.add("g-wgone");
+        }
+        el.prepend(inner);
+      }
+      el.style.left = it.x + "px"; el.style.top = it.y + "px"; el.style.width = it.w + "px"; el.style.height = it.h + "px";
+      el.style.zIndex = wl.items.indexOf(it) + 1;
+      el.classList.toggle("on", sel === it);
+    };
+    const drawAll = () => {
+      els.forEach((el, id) => { if (!wl.items.some((i) => i.id === id)) { el.remove(); els.delete(id); } });
+      wl.items.forEach(drawItem);
+      $("rm-whint").hidden = wl.items.length > 0;
+      drawSel();
+    };
+    const drawSel = () => {
+      els.forEach((el, id) => el.classList.toggle("on", !!sel && sel.id === id));
+      const box = $("rm-wsel");
+      if (!sel) { box.innerHTML = `<span class="rm-why">${wl.items.length ? "click something to move it, make it bigger, or take it down." : ""}</span>`; return; }
+      box.innerHTML = `<button type="button" data-ws="front">to front</button><button type="button" data-ws="back">to back</button>
+        <button type="button" data-ws="copy">copy</button>${sel.kind === "thing" ? `<button type="button" data-ws="show">${sel.show === "pixel" ? "photo" : "pixels"}</button>` : ""}
+        ${sel.kind === "file" || sel.kind === "link" ? `<button type="button" data-ws="open">open big</button>` : ""}
+        <button type="button" data-ws="down" class="rm-why">take down</button>`;
+      box.querySelectorAll("[data-ws]").forEach((b) => b.addEventListener("click", async () => {
+        const k = b.dataset.ws, i = wl.items.indexOf(sel);
+        if (k === "open") { const src = sel.kind === "file" ? await wallFileUrl(sel.file) : sel.src; window.open(src, "_blank", "noopener"); return; }
+        remember();
+        if (k === "front") { wl.items.splice(i, 1); wl.items.push(sel); }
+        else if (k === "back") { wl.items.splice(i, 1); wl.items.unshift(sel); }
+        else if (k === "copy") { const c = { ...sel, id: uid(), x: sel.x + G, y: sel.y + G }; wl.items.push(c); sel = c; }
+        else if (k === "show") { sel.show = sel.show === "pixel" ? "photo" : "pixel"; const el = els.get(sel.id); if (el) { el.remove(); els.delete(sel.id); } }
+        else if (k === "down") { wl.items.splice(i, 1); sel = null; }
+        touch(); drawAll();
+      }));
+    };
+
+    /* ---- putting things up ---- */
+    let cascade = 0;
+    const where = (w, h) => {       // the middle of what you're looking at, a little lower and righter each time
+      const cx = (wall.clientWidth / 2 - ox) / z, cy = (wall.clientHeight / 2 - oy) / z, d = (cascade++ % 6) * G;
+      return [snap(cx - w / 2 + d), snap(cy - h / 2 + d)];
+    };
+    const put = (item, ar, at) => {
+      const W = item.kind === "color" ? 4 * G : item.kind === "note" ? 6 * G : 8 * G;
+      const w = W, h = item.kind === "color" ? 4 * G : item.kind === "note" ? 3 * G : Math.round(W / (ar || 1));
+      const [x, y] = at ? [snap(at[0] - w / 2), snap(at[1] - h / 2)] : where(w, h);
+      remember();
+      const it = { id: uid(), x, y, w, h, ar: ar || 0, ...item };
+      wl.items.push(it); sel = it; touch(); drawAll();
+      return it;
+    };
+    const toWorld = (cx, cy) => { const r = wall.getBoundingClientRect(); return [(cx - r.left - ox) / z, (cy - r.top - oy) / z]; };
+    const addFiles = async (files, at) => {
+      for (const f of [...files].filter((f) => /^image\//.test(f.type))) {
+        const kept = await wallKeep(f);
+        if (kept) put({ kind: "file", file: kept.file, name: f.name }, kept.ar, at);
+        if (at) at = [at[0] + G, at[1] + G];
+      }
+    };
+    const addLink = async (src, at) => {
+      src = src.trim(); if (!/^https?:\/\/|^data:image\//i.test(src)) return false;
+      const ar = await imgRatio(src);
+      if (!ar) { $("rm-wsel").innerHTML = `<span class="rm-why">that link isn't a picture that will show here. try the picture's own link (right-click it → copy image address).</span>`; return false; }
+      put({ kind: "link", src }, ar, at); return true;
+    };
+    $("rm-wfile").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+    $("rm-wnote").addEventListener("click", (e) => { e.currentTarget.blur(); const it = put({ kind: "note", text: "" }); const n = els.get(it.id)?.querySelector(".g-wnote"); if (n) n.focus(); });
+    const addSrc = $("rm-waddsrc");
+    const addTab = (k) => {
+      const open = v.querySelector(`[data-wadd="${k}"]`)?.classList.contains("on");
+      v.querySelectorAll("[data-wadd]").forEach((b) => b.classList.toggle("on", !open && b.dataset.wadd === k));
+      if (open) { addSrc.innerHTML = ""; return; }
+      const pick = (inner) => `<div class="g-prefpick g-wpick">${inner}</div>`;
+      if (k === "link") {
+        addSrc.innerHTML = `<form class="g-bar" id="rm-wlink"><input placeholder="paste a picture's link" aria-label="picture link"><button type="submit">put up</button></form>`;
+        $("rm-wlink").addEventListener("submit", async (e) => { e.preventDefault(); const inp = e.target.querySelector("input"); if (await addLink(inp.value)) inp.value = ""; });
+        $("rm-wlink").querySelector("input").focus();
+      } else if (k === "saved") {
+        const saved = collection.filter((w) => w.img || w.thumb).slice().reverse();
+        addSrc.innerHTML = pick(saved.map((w, i) => `<button type="button" data-i="${i}" title="${esc(w.title || "")}"><img src="${esc(w.thumb || w.img)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`).join("") || `<p class="rm-empty">nothing saved yet.</p>`);
+        addSrc.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { const w = saved[+b.dataset.i]; addLink(w.img || w.thumb); }));
+      } else if (k === "things") {
+        addSrc.innerHTML = pick(things.map((t) => `<button type="button" data-t="${t.id}" title="${esc(t.title)}"><img src="${esc(t.pixel)}" alt=""></button>`).join("") || `<p class="rm-empty">nothing in your collection yet.</p>`);
+        addSrc.querySelectorAll("[data-t]").forEach((b) => b.addEventListener("click", async () => {
+          const t = things.find((x) => x.id === b.dataset.t), u = await cutUrl(t);
+          put({ kind: "thing", thing: t.id, show: "photo" }, u ? await imgRatio(u) || 1 : 1);
+        }));
+      } else if (k === "pixel") {
+        addSrc.innerHTML = pick(pixels.map((p) => `<button type="button" data-p="${p.id}" title="${esc(p.name)}"><img src="${pixelPicture(p)}" alt="" style="image-rendering:pixelated"></button>`).join("") || `<p class="rm-empty">no pixel art yet.</p>`);
+        addSrc.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => { const p = pixels.find((x) => x.id === b.dataset.p); put({ kind: "pixel", pixel: p.id }, p.w / p.h); }));
+      } else if (k === "colors") {
+        const bank = [...new Set(byHue([...new Set(colors.map((c) => c.hex))].map((hex) => ({ hex }))).map((c) => c.hex))];
+        addSrc.innerHTML = bank.length ? `<div class="g-pswatches g-wswatches">${bank.map((h) => `<button type="button" data-c="${esc(h)}" style="background:${esc(h)}" title="${esc(h)}"></button>`).join("")}</div>` : `<p class="rm-empty">your color bank is empty.</p>`;
+        addSrc.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => put({ kind: "color", hex: b.dataset.c })));
+      }
+    };
+    v.querySelectorAll("[data-wadd]").forEach((b) => b.addEventListener("click", () => addTab(b.dataset.wadd)));
+    // drop pictures (or a picture dragged from another tab) right where you let go
+    wall.addEventListener("dragover", (e) => { e.preventDefault(); wall.classList.add("drop"); });
+    wall.addEventListener("dragleave", () => wall.classList.remove("drop"));
+    wall.addEventListener("drop", async (e) => {
+      e.preventDefault(); wall.classList.remove("drop");
+      const at = toWorld(e.clientX, e.clientY);
+      if (e.dataTransfer.files.length) return addFiles(e.dataTransfer.files, at);
+      const html = e.dataTransfer.getData("text/html"), m = html && html.match(/<img[^>]+src="([^"]+)"/i);
+      const link = (m && m[1].replace(/&amp;/g, "&")) || (e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain") || "").split("\n")[0];
+      if (link) addLink(link, at);
+    });
+    const paste = (e) => {
+      if (root.dataset.page !== "wall") return document.removeEventListener("paste", paste);
+      if (/input|textarea/i.test(e.target.tagName) || e.target.isContentEditable) return;
+      const files = [...(e.clipboardData?.files || [])];
+      if (files.length) { e.preventDefault(); addFiles(files); return; }
+      const t = e.clipboardData?.getData("text") || "";
+      if (/^https?:\/\//i.test(t.trim())) { e.preventDefault(); addLink(t); }
+    };
+    document.addEventListener("paste", paste);
+
+    /* ---- moving things, making them bigger, looking around ---- */
+    const pts = new Map();
+    let act = null, pinch = null;
+    wall.addEventListener("pointerdown", (e) => {
+      if (e.target.isContentEditable && sel && e.target.closest(".g-witem")?.dataset.id === sel.id) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      wall.setPointerCapture(e.pointerId);
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; act = null; return; }
+      const el = e.target.closest(".g-witem"), it = el && wl.items.find((i) => i.id === el.dataset.id);
+      if (it) {
+        e.preventDefault();
+        if (sel !== it) { sel = it; drawSel(); }
+        remember();
+        act = { it, kind: e.target.classList.contains("g-whandle") ? "size" : "move", x: e.clientX, y: e.clientY, ix: it.x, iy: it.y, iw: it.w, ih: it.h, moved: false };
+      } else {
+        if (sel) { sel = null; drawSel(); }
+        act = { kind: "pan", x: e.clientX, y: e.clientY, ox, oy };
+      }
+    });
+    wall.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(d / pinch.d, (a.x + b.x) / 2, (a.y + b.y) / 2); pinch.d = d; return; }
+      if (!act) return;
+      const dx = (e.clientX - act.x), dy = (e.clientY - act.y);
+      if (act.kind === "pan") { ox = act.ox + dx; oy = act.oy + dy; place(); keepView(); return; }
+      act.moved = true;
+      const it = act.it;
+      if (act.kind === "move") { it.x = snap(act.ix + dx / z); it.y = snap(act.iy + dy / z); }
+      else {
+        const keepShape = it.kind !== "note" && it.kind !== "color" && !e.shiftKey;
+        it.w = Math.max(G, snap(act.iw + dx / z));
+        it.h = keepShape ? Math.max(4, Math.round(it.w / (it.ar || act.iw / act.ih))) : Math.max(G, snap(act.ih + dy / z));
+      }
+      drawItem(it);
+    });
+    const up = (e) => {
+      pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
+      if (!pts.size && act) { if (act.it) { if (act.moved) touch(); else undo.pop(); } act = null; }
+    };
+    wall.addEventListener("pointerup", up); wall.addEventListener("pointercancel", up);
+    // scroll to look around; pinch on a trackpad or ⌘/ctrl + scroll to zoom
+    wall.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+      else { ox -= e.deltaX; oy -= e.deltaY; place(); keepView(); }
+    }, { passive: false });
+    v.querySelectorAll("[data-wz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.wz; if (!d) fitAll(); else zoomAt(d > 0 ? 1.25 : 0.8); }));
+    const keys = (e) => {
+      if (root.dataset.page !== "wall") return document.removeEventListener("keydown", keys);
+      if (/input|select|textarea/i.test(e.target.tagName) || e.target.isContentEditable) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); $("rm-wundo").click(); return; }
+      if (!sel) return;
+      if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); remember(); wl.items = wl.items.filter((i) => i !== sel); sel = null; touch(); drawAll(); return; }
+      const step = wallState.grid ? G : (e.shiftKey ? 10 : 1), mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (mv) { e.preventDefault(); sel.x += mv[0] * step; sel.y += mv[1] * step; drawItem(sel); touch(); }
+    };
+    document.addEventListener("keydown", keys);
+
+    /* ---- the walls themselves ---- */
+    $("rm-wundo").addEventListener("click", () => { if (!undo.length) return; wl.items = JSON.parse(undo.pop()); sel = null; touch(); drawAll(); });
+    const markGrid = () => { $("rm-wgrid").classList.toggle("on", !!wallState.grid); wall.classList.toggle("g-wplain", !wallState.grid); };
+    $("rm-wgrid").addEventListener("click", () => { wallState.grid = !wallState.grid; saveWalls(); markGrid(); });
+    $("rm-wpick").addEventListener("change", (e) => { wallState.cur = e.target.value; wallState.z = 1; wallState.ox = wallState.oy = 0; saveWalls(); showWall(); });
+    $("rm-wname").addEventListener("change", (e) => { wl.name = e.target.value.trim() || wl.name; touch(); showWall(); });
+    $("rm-wnew").addEventListener("click", () => { const w = { id: uid().replace(/[^a-z0-9]/g, ""), name: "wall " + (walls.length + 1), items: [], updated: new Date().toISOString() }; walls.push(w); wallState.cur = w.id; wallState.z = 1; wallState.ox = wallState.oy = 0; saveWalls(); showWall(); });
+    const del = $("rm-wdel");
+    del.addEventListener("click", () => { if (!confirmTwice(del, "delete this wall?")) return; walls = walls.filter((x) => x !== wl); wallState.cur = walls.length ? walls[walls.length - 1].id : ""; saveWalls(); showWall(); });
+
+    markGrid(); place(); drawAll();
+  }
+
   function showPixel() {
     const v = $("rm-view"), G = GRID_SIZE;
     if (!pixels.length) { pixels.push(newPixelPiece(64, 48)); pxState.cur = pixels[0].id; savePx(); }
@@ -4717,7 +5026,7 @@
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
-  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels"];
+  const ROOM_KEYS = ["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls"];
   async function pullCloud(since, force) {
     if (!share.code) return false;
     try {
