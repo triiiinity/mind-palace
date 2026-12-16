@@ -4111,6 +4111,14 @@
     { key: "heart-coin-dish", title: "heart dish with coins", tags: ["keepsake"] },
     { key: "white-bunny", title: "white bunny", tags: ["plush"] },
     { key: "ink-painting", title: "black ink painting", tags: ["my work"] },
+    { key: "december-shell-angel", title: "december shell angel", tags: ["keepsake"] },
+    { key: "flower-dish-with-jewelry", title: "flower dish with jewelry", tags: ["porcelain"] },
+    { key: "flower-creamer", title: "flower creamer", tags: ["porcelain"] },
+    { key: "pink-brush", title: "pink brush" },
+    { key: "bandage-roll", title: "bandage roll" },
+    { key: "happy-new-year-headband", title: "happy new year headband" },
+    { key: "frog-bobblehead", title: "frog bobblehead", tags: ["figure"] },
+    { key: "raccoon-plush", title: "raccoon plush", tags: ["plush"] },
     { key: "purple-stanley", title: "purple stanley cup with monster keychain", tags: ["plush"] },
     { key: "mr-sloan-ornament", title: "mr. sloan teacher ornament", tags: ["ornament", "keepsake"] },
     { key: "roku-remote", title: "roku remote with charms", tags: ["plush"] }
@@ -4135,7 +4143,7 @@
         const get = (f) => fetch("things/" + x.key + "-" + f).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
         const [px, cut, orig] = await Promise.all([get("pixel.png"), get("cut.png"), get("orig.jpg")]);
         const pixel = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(px); });
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), added: new Date().toISOString(), tags: x.tags.slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key, px: PIXEL_STYLE };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: x.title, date: dayOf(Date.now()), added: new Date().toISOString(), tags: (x.tags || []).slice(), pixel, color: "#808080", tol: 40, cutBy: "prepared", starter: x.key, px: PIXEL_STYLE };
         const im = await blobImage(px), cv = document.createElement("canvas"); cv.width = cv.height = PIXELS;
         const c = cv.getContext("2d"); c.drawImage(im, 0, 0);
         const d = c.getImageData(0, 0, PIXELS, PIXELS).data; let r = 0, g = 0, b = 0, n = 0;
