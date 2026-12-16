@@ -6343,6 +6343,24 @@
   const newPiece = (from) => ({ id: uid(), name: from ? from.name + " copy" : "grid " + (pieces.length + 1), wIn: from ? from.wIn : 35, hIn: from ? from.hIn : 35,
     cols: from ? from.cols : 35, rows: from ? from.rows : 7, cells: from ? from.cells.slice() : Array(35 * 7).fill(""), updated: new Date().toISOString() });
 
+  // the gallery: every grid you've made, as a wall of pictures. the saved ones first; tap one to open it
+  function gridGallery(open) {
+    const pop = document.createElement("div"); pop.className = "g-savepop g-gridgal";
+    let all = store.get("gridGalAll", false);
+    const draw = () => {
+      const saved = new Map(collection.filter((w) => String(w.id).startsWith("gr-")).map((w) => [w.id.slice(3), w]));
+      const list = pieces.slice().reverse().filter((p) => all || saved.has(p.id)).sort((a, b) => (saved.has(b.id) ? 1 : 0) - (saved.has(a.id) ? 1 : 0));
+      pop.innerHTML = `<div class="g-savebox g-galbox"><button type="button" class="rm-x" aria-label="close">×</button>
+        <p class="g-row g-tabs"><span class="rm-why">${list.length} grid${list.length === 1 ? "" : "s"}</span><button type="button" data-ga="0" class="${all ? "" : "on"}">saved</button><button type="button" data-ga="1" class="${all ? "on" : ""}">all</button></p>
+        ${list.length ? "" : `<p class="rm-why">no saved grids yet: press "save to pictures" on one, or look at all of them.</p>`}
+        <div class="g-galgrid">${list.map((p) => { const w = saved.get(p.id); return `<button type="button" data-gopen="${p.id}" title="${esc(p.name)}"><img alt="" src="${esc(w ? w.img || w.thumb : gridThumb(p))}"><span>${esc(p.name)}${w ? "" : " ·"}</span></button>`; }).join("")}</div></div>`;
+      pop.querySelector(".rm-x").onclick = () => pop.remove();
+      pop.querySelectorAll("[data-ga]").forEach((b) => (b.onclick = () => { all = b.dataset.ga === "1"; store.set("gridGalAll", all); draw(); }));
+      pop.querySelectorAll("[data-gopen]").forEach((b) => (b.onclick = () => { pop.remove(); open(b.dataset.gopen); }));
+    };
+    pop.addEventListener("click", (e) => { if (e.target === pop) pop.remove(); });
+    document.body.appendChild(pop); draw();
+  }
   function showGrids() {
     const v = $("rm-view"), G = GRID_SIZE;
     if (!pieces.length) { pieces.push(newPiece()); gridState.cur = pieces[0].id; savePieces(); }
@@ -6358,7 +6376,7 @@
       <div class="g-row g-gtop">
         <select id="rm-gpick" aria-label="your grids">${pieces.map((x) => `<option value="${x.id}"${x.id === pc.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
         <input id="rm-gname" value="${esc(pc.name)}" aria-label="name">
-        <button type="button" id="rm-gnew">new</button><button type="button" id="rm-gcopy">copy</button><button type="button" id="rm-gsave" title="keep a picture of it with your saved pictures (it floats on home too)">${collection.some((w) => w.id === "gr-" + pc.id) ? "update picture" : "save to pictures"}</button><button type="button" id="rm-gpng">download</button><button type="button" id="rm-gdel" class="rm-why">delete</button>
+        <button type="button" id="rm-ggal" title="all your grids side by side">gallery</button><button type="button" id="rm-gnew">new</button><button type="button" id="rm-gcopy">copy</button><button type="button" id="rm-gsave" title="keep a picture of it with your saved pictures (it floats on home too)">${collection.some((w) => w.id === "gr-" + pc.id) ? "update picture" : "save to pictures"}</button><button type="button" id="rm-gpng">download</button><button type="button" id="rm-gdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-gsize">
         <label><input id="rm-gw" inputmode="numeric" value="${pc.wIn}">″ wide</label>
@@ -6483,6 +6501,7 @@
     ["rm-gw", "rm-gh", "rm-gc", "rm-gr"].forEach((id) => $(id).addEventListener("change", resize));
     $("rm-gname").addEventListener("change", (e) => { pc.name = e.target.value.trim() || pc.name; touch(); showGrids(); });
     $("rm-gpick").addEventListener("change", (e) => { gridState.cur = e.target.value; savePieces(); showGrids(); });
+    $("rm-ggal").addEventListener("click", () => gridGallery((id) => { gridState.cur = id; savePieces(); showGrids(); }));
     $("rm-gnew").addEventListener("click", () => { const p = newPiece(); pieces.push(p); gridState.cur = p.id; savePieces(); showGrids(); });
     $("rm-gcopy").addEventListener("click", () => { const p = newPiece(pc); pieces.push(p); gridState.cur = p.id; savePieces(); showGrids(); });
     const del = $("rm-gdel");
