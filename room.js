@@ -4261,6 +4261,12 @@
     { key: "frog-bobblehead", title: "frog bobblehead", tags: ["figure"] },
     { key: "raccoon-plush", title: "raccoon plush", tags: ["plush"] },
     { key: "purple-dragon-plush", title: "purple dragon plush", tags: ["plush"] },
+    { key: "thinking-of-you-magnet", title: "thinking of you magnet", tags: ["magnet"] },
+    { key: "friends-therapy-magnet", title: "friends therapy magnet", tags: ["magnet"] },
+    { key: "dominican-republic-magnet", title: "dominican republic magnet", tags: ["magnet"] },
+    { key: "columbia-crown-magnet", title: "columbia crown magnet", tags: ["magnet"] },
+    { key: "fish-magnet", title: "fish magnet", tags: ["magnet"] },
+    { key: "bad-dog-magnet", title: "bad dog magnet", tags: ["magnet"] },
     { key: "purple-stanley", title: "purple stanley cup with monster keychain", tags: ["plush"] },
     { key: "mr-sloan-ornament", title: "mr. sloan teacher ornament", tags: ["ornament", "keepsake"] },
     { key: "roku-remote", title: "roku remote with charms", tags: ["plush"] }
@@ -4423,6 +4429,115 @@
     grid.addEventListener("pointerup", drop); grid.addEventListener("pointercancel", drop);
   }
 
+  /* ---- fix the mask by hand: paint what to keep and what to take away, on the original photo ---- */
+  // find where the cut-out sits in the original photo (scale + position), by trying sizes and places
+  function findCut(orig, cut) {
+    const SM = 160, ks = SM / Math.max(orig.width, orig.height), ow = Math.round(orig.width * ks), oh = Math.round(orig.height * ks);
+    const oc = document.createElement("canvas"); oc.width = ow; oc.height = oh; const og = oc.getContext("2d", { willReadFrequently: true }); og.drawImage(orig, 0, 0, ow, oh);
+    const od = og.getImageData(0, 0, ow, oh).data, CS = cut.naturalWidth || cut.width;
+    const cc = document.createElement("canvas"), cg = cc.getContext("2d", { willReadFrequently: true });
+    let best = { e: 1e9 };
+    const tryScale = (s, step, around) => {
+      const n = Math.max(4, Math.round(CS * s)); cc.width = cc.height = n; cg.clearRect(0, 0, n, n); cg.drawImage(cut, 0, 0, n, n);
+      const cd = cg.getImageData(0, 0, n, n).data, pts = [];
+      for (let i = 0; i < n * n; i += Math.max(1, Math.floor(n * n / 900))) if (cd[i * 4 + 3] > 230) pts.push([i % n, (i / n) | 0, cd[i * 4], cd[i * 4 + 1], cd[i * 4 + 2]]);
+      if (pts.length < 20) return;
+      const sample = pts.filter((_, j) => j % Math.ceil(pts.length / 160) === 0);
+      const x0 = around ? around.x - 3 : -n, x1 = around ? around.x + 3 : ow, y0 = around ? around.y - 3 : -n, y1 = around ? around.y + 3 : oh;
+      for (let y = y0; y <= y1; y += step) for (let x = x0; x <= x1; x += step) {
+        let e = 0, k = 0;
+        for (const p of sample) { const X = x + p[0], Y = y + p[1]; if (X < 0 || Y < 0 || X >= ow || Y >= oh) { e += 120; k++; continue; } const q = (Y * ow + X) * 4; e += Math.abs(od[q] - p[2]) + Math.abs(od[q + 1] - p[3]) + Math.abs(od[q + 2] - p[4]); k++; if (e / k > best.e * 1.5 && k > 30) break; }
+        e /= k; if (e < best.e) best = { e, s, x, y };
+      }
+    };
+    for (let s = 0.08; s <= 1.6 * Math.max(ow, oh) / CS; s *= 1.06) tryScale(s, 2);
+    if (best.s) { const b = best; for (let f = 0.97; f <= 1.031; f += 0.01) tryScale(b.s * f, 1, b); }
+    return best.e < 45 ? { s: best.s / ks, x: best.x / ks, y: best.y / ks } : null;     // in original pixels
+  }
+  async function maskEditor(t, done) {
+    const ob = await thingBlob(t.id, "o");
+    if (!ob) { alert("the original photo isn't here, so the mask can't be painted for this one"); return; }
+    const oim = await blobImage(ob), k = Math.min(1, 1400 / Math.max(oim.naturalWidth, oim.naturalHeight));
+    const W = Math.round(oim.naturalWidth * k), H = Math.round(oim.naturalHeight * k);
+    const photo = document.createElement("canvas"); photo.width = W; photo.height = H; photo.getContext("2d").drawImage(oim, 0, 0, W, H);
+    const mask = document.createElement("canvas"); mask.width = W; mask.height = H; const mg = mask.getContext("2d");
+    const ed = document.createElement("div"); ed.className = "g-masked";
+    ed.innerHTML = `<div class="g-row g-tabs"><button type="button" data-mt="keep" class="on">keep</button><button type="button" data-mt="cut">take away</button><button type="button" data-mt="move">move</button>
+      <label class="rm-why">brush <input type="range" id="rm-mbr" min="4" max="120" value="28"></label><button type="button" data-mz="1">+</button><button type="button" data-mz="-1">−</button>
+      <button type="button" id="rm-mundo">undo</button><button type="button" id="rm-mview">see the cut-out</button><button type="button" id="rm-msave">save</button><button type="button" id="rm-mx">cancel</button><span class="rm-why" id="rm-mst">finding the cut-out…</span></div>
+      <div class="g-maskwin"><canvas id="rm-mcv"></canvas></div>`;
+    document.body.appendChild(ed);
+    const cv = ed.querySelector("#rm-mcv"), g = cv.getContext("2d"); cv.width = W; cv.height = H;
+    const win = ed.querySelector(".g-maskwin"), st = ed.querySelector("#rm-mst");
+    let tool = "keep", view = false, z = 1, ox = 0, oy = 0; const undo = [];
+    const place = () => { cv.style.transform = `translate(${ox}px,${oy}px) scale(${z})`; };
+    const fit = () => { z = Math.min(win.clientWidth / W, win.clientHeight / H); ox = (win.clientWidth - W * z) / 2; oy = (win.clientHeight - H * z) / 2; place(); };
+    let raf = 0;
+    const draw = () => { raf = 0;
+      g.clearRect(0, 0, W, H);
+      if (view) { g.fillStyle = "#d9d9d9"; g.fillRect(0, 0, W, H); const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H; const tg = tmp.getContext("2d"); tg.drawImage(photo, 0, 0); tg.globalCompositeOperation = "destination-in"; tg.drawImage(mask, 0, 0); g.drawImage(tmp, 0, 0); return; }
+      g.drawImage(photo, 0, 0);
+      const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H; const tg = tmp.getContext("2d");
+      tg.fillStyle = "rgba(255,0,120,.45)"; tg.fillRect(0, 0, W, H); tg.globalCompositeOperation = "destination-out"; tg.drawImage(mask, 0, 0); g.drawImage(tmp, 0, 0);
+    };
+    const redraw = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    // the starting mask: the cut-out it has now, laid back onto the photo
+    const cb = await thingBlob(t.id, "c");
+    if (cb) {
+      const cim = await blobImage(cb), at = t.cutBox || findCut(photo, cim);
+      if (at) { const s = at.s * (t.cutBox ? k : 1), cs = cim.naturalWidth; const x = t.cutBox ? at.x * k : at.x, y = t.cutBox ? at.y * k : at.y;
+        mg.drawImage(cim, x, y, cs * s, cs * s); mg.globalCompositeOperation = "source-in"; mg.fillStyle = "#fff"; mg.fillRect(0, 0, W, H); mg.globalCompositeOperation = "source-over";
+        st.textContent = "pink = taken away. paint to fix it."; }
+      else st.textContent = "couldn't line up the old cut-out: paint what to keep";
+    } else st.textContent = "paint what to keep";
+    fit(); draw();
+    const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
+    const brush = () => +ed.querySelector("#rm-mbr").value / z;
+    const pts = new Map(); let last = null, pan = null, pinch = null;
+    win.addEventListener("pointerdown", (e) => {
+      win.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) { last = null; const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; return; }
+      if (tool === "move" || view) { pan = { x: e.clientX, y: e.clientY, ox, oy }; return; }
+      undo.push(mg.getImageData(0, 0, W, H)); if (undo.length > 20) undo.shift();
+      last = at(e); stroke(last, last);
+    });
+    const stroke = (a, b) => {
+      mg.globalCompositeOperation = tool === "keep" ? "source-over" : "destination-out";
+      mg.strokeStyle = "#fff"; mg.lineCap = "round"; mg.lineWidth = brush(); mg.beginPath(); mg.moveTo(a[0], a[1]); mg.lineTo(b[0] + 0.01, b[1]); mg.stroke();
+      mg.globalCompositeOperation = "source-over"; redraw();
+    };
+    win.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, r = win.getBoundingClientRect();
+        const f = d / pinch.d, px = pinch.cx - r.left, py = pinch.cy - r.top; ox = px - (px - ox) * f + (cx - pinch.cx); oy = py - (py - oy) * f + (cy - pinch.cy); z *= f; pinch = { d, cx, cy }; place(); return; }
+      if (pan) { ox = pan.ox + e.clientX - pan.x; oy = pan.oy + e.clientY - pan.y; place(); return; }
+      if (last) { const p = at(e); stroke(last, p); last = p; }
+    });
+    const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { last = null; pan = null; } };
+    win.addEventListener("pointerup", up); win.addEventListener("pointercancel", up);
+    win.addEventListener("wheel", (e) => { e.preventDefault(); const f = Math.exp(-e.deltaY * 0.0015), r = win.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top; ox = px - (px - ox) * f; oy = py - (py - oy) * f; z *= f; place(); }, { passive: false });
+    ed.querySelectorAll("[data-mt]").forEach((b) => b.addEventListener("click", () => { tool = b.dataset.mt; ed.querySelectorAll("[data-mt]").forEach((x) => x.classList.toggle("on", x === b)); }));
+    ed.querySelectorAll("[data-mz]").forEach((b) => b.addEventListener("click", () => { const f = +b.dataset.mz > 0 ? 1.4 : 1 / 1.4, cx = win.clientWidth / 2, cy = win.clientHeight / 2; ox = cx - (cx - ox) * f; oy = cy - (cy - oy) * f; z *= f; place(); }));
+    ed.querySelector("#rm-mundo").addEventListener("click", () => { const u = undo.pop(); if (u) { mg.putImageData(u, 0, 0); redraw(); } });
+    ed.querySelector("#rm-mview").addEventListener("click", (e) => { view = !view; e.target.classList.toggle("on", view); redraw(); });
+    ed.querySelector("#rm-mx").addEventListener("click", () => ed.remove());
+    ed.querySelector("#rm-msave").addEventListener("click", async () => {
+      st.textContent = "saving…";
+      const soft = document.createElement("canvas"); soft.width = W; soft.height = H; const sg = soft.getContext("2d"); sg.filter = "blur(0.8px)"; sg.drawImage(mask, 0, 0);
+      const full = document.createElement("canvas"); full.width = W; full.height = H; const fg = full.getContext("2d"); fg.drawImage(photo, 0, 0); fg.globalCompositeOperation = "destination-in"; fg.drawImage(soft, 0, 0);
+      const d = mg.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { st.textContent = "nothing is kept yet"; return; }
+      const side = Math.max(x1 - x0, y1 - y0) + 1, pad = Math.round(side * 0.04), S = side + pad * 2, out = document.createElement("canvas"); out.width = out.height = Math.min(S, 700);
+      const sc = out.width / S, bx = x0 - pad - (side - (x1 - x0 + 1)) / 2, by = y0 - pad - (side - (y1 - y0 + 1)) / 2;
+      const og = out.getContext("2d"); og.imageSmoothingQuality = "high"; og.drawImage(full, -bx * sc, -by * sc, W * sc, H * sc);
+      const px = pixelOf(out);
+      t.pixel = px.url; t.color = px.avg; t.px = PIXEL_STYLE; t.cutBy = "mask"; t.cutBox = { s: 1 / (sc * k) * (700 / out.width) * (out.width / 700), x: bx / k, y: by / k };
+      t.cutBox.s = 1 / (sc * k);
+      await thingPut(t.id, "c", await canvasBlob(out)); cutUrls.delete(t.id);
+      logThing(t, "mask fixed by hand"); saveThings(); ed.remove(); done();
+    });
+  }
   // one thing, big: both versions, its title, date, tags; redo the cut-out; download
   async function openThing(id) {
     const t = things.find((x) => x.id === id), pop = $("rm-tpop");
@@ -4440,7 +4555,7 @@
       <textarea id="rm-tstory" rows="3" placeholder="the story: what it is, where it came from, who remembers it">${esc(t.story || "")}</textarea>
       ${t.log && t.log.length ? `<details class="g-tlog"><summary class="rm-why">history (${t.log.length})</summary>${t.log.slice().reverse().map((l) => `<div class="rm-why">${esc(l.at.slice(0, 10))} · ${esc(l.what)}</div>`).join("")}</details>` : ""}
       ${(() => { const on = sheets.filter((x) => x.cells.includes(t.id)); return on.length ? `<div class="g-row"><span class="rm-why">on ${on.map((x) => esc(x.name)).join(", ")}</span></div>` : ""; })()}
-      <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><button type="button" id="rm-trot" title="turn it a quarter turn">rotate ↻</button><span class="rm-why" id="rm-ttolst"></span></div>
+      <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><button type="button" id="rm-trot" title="turn it a quarter turn">rotate ↻</button><button type="button" id="rm-tmask" title="paint what to keep and what to take away">fix the mask</button><span class="rm-why" id="rm-ttolst"></span></div>
       <div class="g-row"><button type="button" id="rm-tdlpx">download pixel</button><button type="button" id="rm-tdlph">download photo</button><button type="button" class="rm-why" id="rm-tdel">delete</button></div>`;
     const ph = $("rm-tph");
     cutUrl(t).then((u) => { if (u) ph.src = u; });
@@ -4486,6 +4601,10 @@
     };
     pop.querySelectorAll("[data-tol]").forEach((b) => b.addEventListener("click", () => redo(+b.dataset.tol, false)));
     $("rm-trot").addEventListener("click", () => redo(0, true));
+    $("rm-tmask").addEventListener("click", () => maskEditor(t, async () => {
+      pop.querySelector(".px").src = t.pixel; cutUrl(t).then((u) => { if (u) ph.src = u; });
+      const tile = document.querySelector(`.g-thing[data-id="${t.id}"] img`); if (tile) tile.src = thingsView.show === "photo" ? await cutUrl(t) : t.pixel;
+    }));
     const dl = (url, name) => { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); };
     const fname = (t.title || "thing").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") || "thing";
     // the pixel version, made big (each pixel 10 x 10) so it stays sharp
@@ -4643,9 +4762,9 @@
   const thingSrc = async (t, show) => show === "pixel" ? t.pixel : (await cutUrl(t)) || t.pixel;
 
   // the finished page as a picture: 300 dots to an inch (the size printers use)
-  async function sheetPicture(sh, dpi) {
+  async function sheetPicture(sh, dpi, clear) {      // clear: no white paper behind, just the pictures (for printing on tracing paper)
     const cv = document.createElement("canvas"); cv.width = Math.round(PAPER_W * dpi); cv.height = Math.round(PAPER_H * dpi);
-    const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height);
+    const c = cv.getContext("2d"); if (!clear) { c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height); }
     const L = sheetLayout(sh), S = dpi;
     for (let i = 0; i < sh.cells.length; i++) {
       if (sh.pics === false) break;
@@ -4973,7 +5092,7 @@
         <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? " (3 × 4)" : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
         <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option></select><button type="button" id="rm-scopy">copy</button>
-        <button type="button" id="rm-sprint">print</button><button type="button" id="rm-spng" title="a picture of the page, 300 dots to an inch">download</button>
+        <button type="button" id="rm-sprint">print</button><button type="button" id="rm-spng" title="a picture of the page, 300 dots to an inch">download</button><button type="button" id="rm-sclearpng" title="a PNG with nothing behind the pictures, for printing on tracing paper">see-through png</button><button type="button" id="rm-strace" class="${store.get("tracing", false) ? "on" : ""}" title="see the page on tracing paper">tracing paper</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-sset">
@@ -5124,6 +5243,13 @@
     sheetsToolbar(sh);
 
     /* ---- print (real size) and download ---- */
+    $("rm-paper").classList.toggle("tracing", store.get("tracing", false));
+    $("rm-strace").addEventListener("click", (e) => { const on = !store.get("tracing", false); store.set("tracing", on); e.target.classList.toggle("on", on); $("rm-paper").classList.toggle("tracing", on); });
+    $("rm-sclearpng").addEventListener("click", async (e) => {
+      e.target.textContent = "making…";
+      const cv = await sheetPicture(sh, 300, true);
+      cv.toBlob((b) => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = (sh.name || "sheet").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") + "-see-through.png"; a.click(); e.target.textContent = "see-through png"; }, "image/png");
+    });
     $("rm-spng").addEventListener("click", async (e) => {
       e.target.textContent = "making…";
       const cv = await sheetPicture(sh, 300);

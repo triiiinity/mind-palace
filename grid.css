@@ -16,14 +16,14 @@
 
 :root {
   --g: 28px;
-  --gl: #e2e2e2;              /* the grid's line color */
+  --gl: #dddddd;              /* the grid's line color */
   --ink: #000;
   --left: calc(var(--g) * 3); /* where pages start */
 }
 
 /* ---------- the paper ---------- */
 html.grid-always {
-  background-color: #fff;
+  background-color: #f1f1f1;              /* light gray for now, so white things show their edges */
   background-image: linear-gradient(var(--gl) 1px, transparent 1px), linear-gradient(90deg, var(--gl) 1px, transparent 1px);
   background-size: var(--g) var(--g);
   background-position: 0 0;
@@ -815,3 +815,11 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-savepop{position:fixed;inset:0;z-index:80;background:rgba(255,255,255,.6);display:flex;align-items:flex-start;justify-content:center;padding-top:10vh}
 .g-savebox{position:relative;background:#fff;border:1px solid #000;padding:calc(var(--g)*1);width:min(520px,92vw);max-height:80vh;overflow:auto;box-shadow:0 4px 18px rgba(0,0,0,.2)}
 .g-savebox .rm-x{position:absolute;right:6px;top:4px}
+/* the 8 by 11 page seen on tracing paper: milky, a little see-through, with the grid paper showing faintly behind */
+.g-paper.tracing{background-color:rgba(250,249,245,.72)!important;background-image:radial-gradient(rgba(0,0,0,.025) 1px,transparent 1.2px),radial-gradient(rgba(255,255,255,.5) 1px,transparent 1.2px)!important;background-size:5px 5px,7px 7px!important;background-position:0 0,2px 3px!important;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.g-paper.tracing img{opacity:.93;mix-blend-mode:multiply}
+/* mask painting */
+.g-masked{position:fixed;inset:0;z-index:90;background:#fff;display:flex;flex-direction:column}
+.g-masked > .g-row{flex-wrap:wrap;gap:6px;padding:6px 10px;border-bottom:1px solid #000;align-items:center}
+.g-maskwin{flex:1;position:relative;overflow:hidden;touch-action:none;background:#e6e6e6}
+.g-maskwin canvas{position:absolute;left:0;top:0;transform-origin:0 0;image-rendering:auto}
