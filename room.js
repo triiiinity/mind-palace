@@ -4119,6 +4119,7 @@
     { key: "happy-new-year-headband", title: "happy new year headband" },
     { key: "frog-bobblehead", title: "frog bobblehead", tags: ["figure"] },
     { key: "raccoon-plush", title: "raccoon plush", tags: ["plush"] },
+    { key: "purple-dragon-plush", title: "purple dragon plush", tags: ["plush"] },
     { key: "purple-stanley", title: "purple stanley cup with monster keychain", tags: ["plush"] },
     { key: "mr-sloan-ornament", title: "mr. sloan teacher ornament", tags: ["ornament", "keepsake"] },
     { key: "roku-remote", title: "roku remote with charms", tags: ["plush"] }
