@@ -4110,7 +4110,10 @@
     { key: "lady-with-fan", title: "lady with fan", tags: ["porcelain", "figure"] },
     { key: "heart-coin-dish", title: "heart dish with coins", tags: ["keepsake"] },
     { key: "white-bunny", title: "white bunny", tags: ["plush"] },
-    { key: "ink-painting", title: "black ink painting", tags: ["my work"] }
+    { key: "ink-painting", title: "black ink painting", tags: ["my work"] },
+    { key: "purple-stanley", title: "purple stanley cup with monster keychain", tags: ["plush"] },
+    { key: "mr-sloan-ornament", title: "mr. sloan teacher ornament", tags: ["ornament", "keepsake"] },
+    { key: "roku-remote", title: "roku remote with charms", tags: ["plush"] }
   ];
   /* NO DOUBLES: the same prepared thing twice (added on two devices), or the exact
      same picture uploaded twice, keeps only the first one. */
