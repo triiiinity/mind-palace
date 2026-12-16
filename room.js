@@ -3832,7 +3832,7 @@
   const blobImage = (blob) => new Promise((ok, no) => { const url = URL.createObjectURL(blob), im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = url; });
   const canvasBlob = (cv, type = "image/png", q) => new Promise((ok) => cv.toBlob(ok, type, q));
 
-  /* THE CUT-OUT: the background is whatever color is around the edges (white).
+  /* THE CUT-OUT: the background is whatever color is around the edges (white, black, anything plain).
      Everything touching the edges that's close to it goes clear, softly at the
      border. Light shadows count as background too. tol = how much counts as
      background (higher cuts more). Then it's cropped to the thing, square. */
@@ -3867,6 +3867,20 @@
       if (far[p] > tol) continue;          // the soft edge: don't go further in
       if (x > 0) push(p - 1); if (x < W - 1) push(p + 1); if (y > 0) push(p - W); if (y < H - 1) push(p + W);
     }
+    // on a dark background, the holes count too (the black showing through a handle or a ring):
+    // patches inside the thing that are clearly the background color, and not tiny
+    if (bgL < 90) {
+      const hole = new Uint8Array(W * H), strict = tol * 0.6;
+      for (let s0 = 0; s0 < W * H; s0++) {
+        if (seen[s0] || hole[s0] || far[s0] >= strict) continue;
+        const part = [s0]; hole[s0] = 1;
+        for (let j = 0; j < part.length; j++) {
+          const p = part[j], x = p % W;
+          for (const n of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (n >= 0 && n < W * H && !seen[n] && !hole[n] && far[n] < strict) { hole[n] = 1; part.push(n); }
+        }
+        if (part.length > W * H * 0.0008) part.forEach((p) => { d[p * 4 + 3] = 0; });
+      }
+    }
     ctx.putImageData(im, 0, 0);
     // crop to the thing
     let x0 = W, y0 = H, x1 = -1, y1 = -1;
@@ -3881,7 +3895,8 @@
   }
   /* THE COLOR CHECK: lamps make a white sheet look yellow. The background (the
      brightest stuff around the edges) should be white, so every color is shifted
-     by the same amount that makes it white, and a little brighter. */
+     by the same amount that makes it white, and a little brighter. On a black
+     background the colors are left alone. */
   function whiteBalance(cv) {
     const ctx = cv.getContext("2d", { willReadFrequently: true }), W = cv.width, H = cv.height;
     const im = ctx.getImageData(0, 0, W, H), d = im.data, edge = [];
@@ -3891,6 +3906,9 @@
     edge.sort((a, b) => (b[0] + b[1] + b[2]) - (a[0] + a[1] + a[2]));
     const top = edge.slice(Math.floor(edge.length * 0.1), Math.floor(edge.length * 0.5));    // the bright sheet, not its shadows
     const mid = [0, 1, 2].map((c) => { const v = top.map((p) => p[c]).sort((a, b) => a - b); return v[v.length >> 1] || 245; });
+    // a dark background (a white thing on black): its color says nothing about the light, so the colors are left as they are
+    const all = [0, 1, 2].map((c) => { const v = edge.map((p) => p[c]).sort((a, b) => a - b); return v[v.length >> 1] || 0; });
+    if ((all[0] + all[1] + all[2]) / 3 < 90) return cv;
     const gain = mid.map((m) => Math.min(1.6, Math.max(0.8, 245 / Math.max(1, m))));
     for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * gain[0]); d[i + 1] = Math.min(255, d[i + 1] * gain[1]); d[i + 2] = Math.min(255, d[i + 2] * gain[2]); }
     ctx.putImageData(im, 0, 0);
