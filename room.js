@@ -338,6 +338,9 @@
     const isArtist = h.startsWith("artist/");
     const isBook = h.startsWith("read/");
     if (MOVED[h]) { location.replace("#" + MOVED[h]); return; }
+    if (h === "save") { const back = route.last || "home"; history.replaceState(null, "", "#" + back); if (!route.last) route(); openSavePop(); return; }
+    route.last = h || "home";
+    if (thingSel && h !== "collection") { thingSel = null; drawSelBar(); }
     const page = isArtist ? "images" : isBook ? "library" : PAGES.includes(h) ? h : "home";
     closePanel();
     root.classList.toggle("on-web", page === "web");
@@ -3881,6 +3884,39 @@
   let thingsView = store.get("thingsView", { show: "pixel", sort: "mine", tag: "" });
   const PIXELS = 48;                         // how many pixels across the pixel version is
   const saveThings = () => { store.set("things", things); store.set("thingsView", thingsView); cloudSoon(); };
+  /* ---- the archive record ----
+     every thing gets a catalog number (year it came in . running number, e.g. 2026.0083) that never changes,
+     the date it was photographed (read from the photo itself when it can be), and a history of every change. */
+  function logThing(t, what) { t.updated = new Date().toISOString(); (t.log = t.log || []).push({ at: t.updated, what }); }
+  function numberThings() {
+    if (!caughtUp) return;        // only once this device has the latest from your other device, so numbers never clash
+    let n = things.reduce((m, t) => Math.max(m, t.acc ? +String(t.acc).split(".")[1] || 0 : 0), 0), changed = false;
+    things.filter((t) => !t.acc).sort((a, b) => String(a.added || a.date || "").localeCompare(String(b.added || b.date || ""))).forEach((t) => {
+      t.acc = String(t.added || t.date || today()).slice(0, 4) + "." + String(++n).padStart(4, "0");
+      if (!t.taken && !t.starter) t.taken = t.date || "";
+      changed = true;
+    });
+    if (changed) saveThings();
+  }
+  // when the photo was taken: from the camera's own note inside the picture (EXIF), else the file's date
+  async function takenDate(file) {
+    const fromFile = file.lastModified ? dayOf(file.lastModified) : "";
+    try {
+      if (!/jpe?g|heic|heif|tiff/i.test(file.type + file.name)) return fromFile;
+      const txt = new TextDecoder("latin1").decode(await file.slice(0, 196608).arrayBuffer());
+      const m = txt.match(/(\d{4}):(\d{2}):(\d{2}) \d{2}:\d{2}:\d{2}/);
+      return m && +m[1] > 1900 ? `${m[1]}-${m[2]}-${m[3]}` : fromFile;
+    } catch (e) { return fromFile; }
+  }
+  function catalogCsv() {
+    const cols = [["catalog no.", (t) => t.acc], ["title", (t) => t.title], ["photographed", (t) => t.taken || ""], ["added", (t) => String(t.added || t.date || "").slice(0, 10)],
+      ["tags", (t) => (t.tags || []).join("; ")], ["whose / from", (t) => t.from || ""], ["where it is now", (t) => t.where || ""], ["story", (t) => t.story || ""],
+      ["on pages", (t) => sheets.filter((x) => (x.cells || []).includes(t.id)).map((x) => x.name).join("; ")],
+      ["history", (t) => (t.log || []).map((l) => l.at.slice(0, 10) + " " + l.what).join(" | ")], ["id", (t) => t.id]];
+    const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    return [cols.map((c) => q(c[0])).join(",")].concat(things.slice().sort((a, b) => String(a.acc).localeCompare(String(b.acc))).map((t) => cols.map((c) => q(c[1](t))).join(","))).join("\r\n");
+  }
+  let thingSel = null;            // picking several things at once to change their tags
   const thingFile = (id, k) => id + k;     // k: "c" = the cut-out, "o" = the original photo
   async function thingBlob(id, k) {
     let blob = await shelfGet(thingFile(id, k)).catch(() => null);
@@ -4079,6 +4115,7 @@
   }
 
   async function makeThing(file, status) {
+    const TAKEN = await takenDate(file);
     const img = await blobImage(file);
     // ALREADY CUT OUT (a PNG with a see-through background, like the ones Claude makes):
     // keep it exactly as it is, no color change, no cutting; just square it up and make the pixels
@@ -4092,7 +4129,7 @@
         const k = sq.width / side;
         sq.getContext("2d").drawImage(cv, (side - cv.width) / 2 * k, (side - cv.height) / 2 * k, cv.width * k, cv.height * k);
         const px = pixelOf(sq);
-        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), added: new Date().toISOString(), tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared", px: PIXEL_STYLE };
+        const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), added: new Date().toISOString(), taken: TAKEN, log: [{ at: new Date().toISOString(), what: "added from " + file.name + (TAKEN ? ", photographed " + TAKEN : "") }], tags: [], pixel: px.url, color: px.avg, tol: 40, cutBy: "prepared", px: PIXEL_STYLE };
         await thingPut(t.id, "o", file);
         await thingPut(t.id, "c", await canvasBlob(sq));
         return t;
@@ -4106,7 +4143,7 @@
     const orig = await canvasBlob(oc, "image/jpeg", 0.9);
     const cut = cutOut(oc);
     const px = pixelOf(cut);
-    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), added: new Date().toISOString(), tags: [], pixel: px.url, color: px.avg, tol: 40, px: PIXEL_STYLE };
+    const t = { id: uid().replace(/[^a-z0-9]/g, ""), title: file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), date: dayOf(Date.now()), added: new Date().toISOString(), taken: TAKEN, log: [{ at: new Date().toISOString(), what: "added from " + file.name + (TAKEN ? ", photographed " + TAKEN : "") }], tags: [], pixel: px.url, color: px.avg, tol: 40, px: PIXEL_STYLE };
     await thingPut(t.id, "o", orig);
     await thingPut(t.id, "c", await canvasBlob(cut));
     return t;
@@ -4222,7 +4259,27 @@
     return true;
   }
 
+  // the bar for changing many things at once
+  function drawSelBar() {
+    let bar = $("rm-tselbar");
+    if (!thingSel || root.dataset.page !== "collection") { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement("div"); bar.id = "rm-tselbar"; bar.className = "g-selbar"; document.body.appendChild(bar); }
+    const picked = things.filter((t) => thingSel.has(t.id)), their = [...new Set(picked.flatMap((t) => t.tags || []))].sort();
+    bar.innerHTML = `<span>${picked.length} picked</span> <button type="button" data-sb="all">pick all shown</button> <button type="button" data-sb="none">none</button>
+      <input id="rm-sbadd" list="rm-sbtags" placeholder="add a tag"><datalist id="rm-sbtags">${[...new Set(things.flatMap((t) => t.tags || []))].sort().map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
+      <select id="rm-sbrem"><option value="">take a tag off…</option>${their.map((g) => `<option>${esc(g)}</option>`).join("")}</select>
+      <input id="rm-sbfrom" placeholder="whose / from (all)"> <button type="button" data-sb="done">done</button>`;
+    const apply = (fn, what) => { picked.forEach((t) => { if (fn(t) !== false) logThing(t, what); }); saveThings(); showThings(); };
+    bar.querySelector('[data-sb="all"]').onclick = () => { document.querySelectorAll("#rm-view .g-thing").forEach((b) => thingSel.add(b.dataset.id)); showThings(); };
+    bar.querySelector('[data-sb="none"]').onclick = () => { thingSel.clear(); showThings(); };
+    bar.querySelector('[data-sb="done"]').onclick = () => { thingSel = null; showThings(); };
+    const add = $("rm-sbadd"); const doAdd = () => { const g = add.value.trim().toLowerCase(); if (g) apply((t) => { if (t.tags.includes(g)) return false; t.tags.push(g); }, "tag added: " + g); };
+    add.addEventListener("keydown", (e) => { if (e.key === "Enter") doAdd(); }); add.addEventListener("change", doAdd);
+    $("rm-sbrem").addEventListener("change", (e) => { const g = e.target.value; if (g) apply((t) => { if (!t.tags.includes(g)) return false; t.tags = t.tags.filter((x) => x !== g); }, "tag taken off: " + g); });
+    $("rm-sbfrom").addEventListener("change", (e) => { const f = e.target.value.trim(); if (f) apply((t) => { t.from = f; }, "whose / from: " + f); });
+  }
   function showThings() {
+    numberThings();
     const v = $("rm-view");
     if (!showThings.started && caughtUp) { showThings.started = true; bringStarters().then(restylePixels).then((got) => { if (root.dataset.page === "collection") showThings(); }); }
     const tags = [...new Set(things.flatMap((t) => t.tags))].sort();
@@ -4232,6 +4289,8 @@
         <label class="g-upload">upload<input type="file" id="rm-tfile" accept="image/*" multiple hidden></label>
         <span class="g-tabs"><button type="button" data-show="pixel" class="${thingsView.show === "pixel" ? "on" : ""}">pixel</button><button type="button" data-show="photo" class="${thingsView.show === "photo" ? "on" : ""}">photo</button></span>
         <button type="button" id="rm-troll" title="roll: everything somewhere new">⚄ roll</button>
+        <button type="button" id="rm-tselect" class="${thingSel ? "on" : ""}" title="pick several things to change their tags">select</button>
+        <button type="button" id="rm-tcat" title="the whole archive as a spreadsheet file">catalog</button>
         <select id="rm-tsort" aria-label="order"><option value="mine">my order</option><option value="new">newest</option><option value="old">oldest</option><option value="az">a to z</option><option value="color">by color</option></select>
         <span class="rm-why" id="rm-tst">${things.length || ""}</span>
       </div>
@@ -4266,6 +4325,13 @@
       showThings();
     });
     v.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => { thingsView.show = b.dataset.show; saveThings(); showThings(); }));
+    $("rm-tcat").addEventListener("click", () => {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + catalogCsv()], { type: "text/csv" }));
+      a.download = "collection catalog " + today() + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    $("rm-tselect").addEventListener("click", () => { thingSel = thingSel ? null : new Set(); showThings(); });
+    if (thingSel) v.querySelectorAll(".g-thing").forEach((b) => b.classList.toggle("sel", thingSel.has(b.dataset.id)));
+    drawSelBar();
     v.querySelectorAll("[data-tag]").forEach((b) => b.addEventListener("click", () => { thingsView.tag = b.dataset.tag; saveThings(); showThings(); }));
     $("rm-tsort").addEventListener("change", (e) => { thingsView.sort = e.target.value; saveThings(); showThings(); });
     // roll: everything slides somewhere new, and that becomes your order
@@ -4307,7 +4373,7 @@
       b.style.pointerEvents = ""; b.style.transform = ""; b.classList.remove("lifted");
       const over = grid.querySelector(".g-thing.over");
       grid.querySelectorAll(".g-thing.over").forEach((x) => x.classList.remove("over"));
-      if (!moved) return openThing(b.dataset.id);
+      if (!moved) { if (thingSel) { thingSel.has(b.dataset.id) ? thingSel.delete(b.dataset.id) : thingSel.add(b.dataset.id); b.classList.toggle("sel"); drawSelBar(); return; } return openThing(b.dataset.id); }
       if (over) {
         const kids = [...grid.children];
         if (kids.indexOf(b) < kids.indexOf(over)) over.after(b); else over.before(b);
@@ -4325,17 +4391,32 @@
     pop.innerHTML = `<button type="button" class="rm-x" aria-label="close">×</button>
       <div class="g-tbig"><img class="px" src="${t.pixel}" alt=""><img class="ph" id="rm-tph" alt=""></div>
       <input id="rm-ttitle" value="${esc(t.title)}" placeholder="what is it" aria-label="title">
-      <div class="g-row"><label class="rm-why">date <input type="date" id="rm-tdate" value="${esc(t.date || "")}"></label></div>
-      <div class="g-row"><label class="rm-why">tags <input id="rm-ttags" value="${esc(t.tags.join(", "))}" placeholder="rocks, beach, gift"></label></div>
+      <div class="g-row rm-why">no. ${esc(t.acc || "")} · added ${esc(String(t.added || t.date || "").slice(0, 10))}</div>
+      <div class="g-row"><label class="rm-why">photographed <input type="date" id="rm-tdate" value="${esc(t.taken || "")}"></label></div>
+      <div class="g-row g-tchips" id="rm-tchips"></div>
+      <datalist id="rm-tagsl">${[...new Set(things.flatMap((x) => x.tags || []))].sort().map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
+      <div class="g-row"><label class="rm-why">whose / from <input id="rm-tfrom" value="${esc(t.from || "")}" placeholder="meemaw, dad's side, a gift from…"></label></div>
+      <div class="g-row"><label class="rm-why">where it is now <input id="rm-twhere" value="${esc(t.where || "")}" placeholder="mom's curio cabinet"></label></div>
+      <textarea id="rm-tstory" rows="3" placeholder="the story: what it is, where it came from, who remembers it">${esc(t.story || "")}</textarea>
+      ${t.log && t.log.length ? `<details class="g-tlog"><summary class="rm-why">history (${t.log.length})</summary>${t.log.slice().reverse().map((l) => `<div class="rm-why">${esc(l.at.slice(0, 10))} · ${esc(l.what)}</div>`).join("")}</details>` : ""}
       ${(() => { const on = sheets.filter((x) => x.cells.includes(t.id)); return on.length ? `<div class="g-row"><span class="rm-why">on ${on.map((x) => esc(x.name)).join(", ")}</span></div>` : ""; })()}
       <div class="g-row"><span class="rm-why">cut-out</span><button type="button" data-tol="-12">less</button><button type="button" data-tol="12">more</button><button type="button" id="rm-trot" title="turn it a quarter turn">rotate ↻</button><span class="rm-why" id="rm-ttolst"></span></div>
       <div class="g-row"><button type="button" id="rm-tdlpx">download pixel</button><button type="button" id="rm-tdlph">download photo</button><button type="button" class="rm-why" id="rm-tdel">delete</button></div>`;
     const ph = $("rm-tph");
     cutUrl(t).then((u) => { if (u) ph.src = u; });
     pop.querySelector(".rm-x").addEventListener("click", () => { pop.hidden = true; });
-    $("rm-ttitle").addEventListener("change", (e) => { t.title = e.target.value.trim(); saveThings(); });
-    $("rm-tdate").addEventListener("change", (e) => { t.date = e.target.value; saveThings(); });
-    $("rm-ttags").addEventListener("change", (e) => { t.tags = [...new Set(e.target.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))]; saveThings(); });
+    const field = (id, key, label) => $(id).addEventListener("change", (e) => { const was = t[key] || "", now = e.target.value.trim(); if (was === now) return; t[key] = now; logThing(t, `${label}: "${was}" → "${now}"`); saveThings(); });
+    field("rm-ttitle", "title", "title"); field("rm-tdate", "taken", "photographed"); field("rm-tfrom", "from", "whose / from"); field("rm-twhere", "where", "where it is now"); field("rm-tstory", "story", "story");
+    const chips = () => {
+      const box = $("rm-tchips");
+      box.innerHTML = `<span class="rm-why">tags</span>${(t.tags || []).map((g) => `<button type="button" class="g-chip" data-untag="${esc(g)}" title="take this tag off">${esc(g)} ×</button>`).join("")}<input id="rm-taddtag" list="rm-tagsl" placeholder="add a tag" aria-label="add a tag">`;
+      box.querySelectorAll("[data-untag]").forEach((b) => b.addEventListener("click", () => { t.tags = t.tags.filter((g) => g !== b.dataset.untag); logThing(t, "tag taken off: " + b.dataset.untag); saveThings(); chips(); }));
+      const inp = $("rm-taddtag");
+      const add = () => { const g = inp.value.trim().toLowerCase(); if (!g) return; if (!t.tags.includes(g)) { t.tags.push(g); logThing(t, "tag added: " + g); saveThings(); } chips(); $("rm-taddtag").focus(); };
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } });
+      inp.addEventListener("change", add);
+    };
+    chips();
     // the cut-out took too much or too little: do it again from the original photo.
     // rotate: turn the original a quarter turn, then cut it out again
     const redo = async (tolStep, turn) => {
@@ -6329,8 +6410,23 @@
     else window.addEventListener("load", () => { if (root.dataset.page === "star") showStar(); }, { once: true });     // star.js loads just after this file
   }
 
+  // the save code opens as a little window over whatever page you're on
+  function openSavePop() {
+    let pop = $("rm-savepop");
+    if (!pop) {
+      pop = document.createElement("div"); pop.id = "rm-savepop"; pop.className = "g-savepop";
+      pop.innerHTML = `<div class="g-savebox"><button type="button" class="rm-x" aria-label="close">×</button><div id="rm-saveinner"></div></div>`;
+      document.body.appendChild(pop);
+      const close = () => { pop.remove(); showSave.into = null; removeEventListener("keydown", esc1); };
+      const esc1 = (e) => { if (e.key === "Escape") close(); };
+      pop.querySelector(".rm-x").addEventListener("click", close);
+      pop.addEventListener("click", (e) => { if (e.target === pop) close(); });
+      addEventListener("keydown", esc1);
+    }
+    showSave.into = $("rm-saveinner"); showSave();
+  }
   function showSave() {
-    const v = $("rm-view");
+    const v = showSave.into || $("rm-view");
     v.innerHTML = `
       ${share.code
         ? `<div class="g-row rm-why">your save code</div>
