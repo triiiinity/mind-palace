@@ -34,7 +34,7 @@
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
-  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets"]);
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets", "pet"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
@@ -286,7 +286,7 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
@@ -346,9 +346,10 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet })[page]();
     drawTrail(page);
     closeMachine();
+    petWalker();
     drawGarden();
     window.scrollTo(0, 0);
   }
@@ -5151,6 +5152,170 @@
     // newest first (a time beats a plain date on the same day)
     return out.filter((x) => x.at).sort((a, b) => (b.at.length > 10 ? b.at : b.at + "T00:00") .localeCompare(a.at.length > 10 ? a.at : a.at + "T00:00"));
   }
+  /* ============================================================
+     PET: a little pixel friend who levels up as you use the site.
+     Its experience (XP) is counted from what's saved on the site (things in the
+     collection, grid squares filled, full 8 by 11 pages, list items done, colors,
+     goals...), plus a little for feeding and petting it. It can't die or get
+     sick; it just gets hungry or wants attention, and it gets cuter (never bigger).
+     It can walk along the bottom of every page (your choice, per device).
+     ============================================================ */
+  let pet = store.get("pet", null) || { name: "cow", thing: "", fed: 0, petted: 0, care: {}, seen: {} };
+  const savePet = () => { store.set("pet", pet); cloudSoon(); };
+  const PET_UNLOCKS = [
+    [2, "rosy cheeks"], [3, "a little bow"], [4, "a flower"], [5, "sparkles"], [6, "hearts when it walks"],
+    [7, "a tiny hat"], [8, "a striped scarf"], [10, "a star clip"], [12, "a crown (instead of the hat)"], [15, "a halo"], [20, "little wings"]];
+  const petLevelAt = (L) => 50 * L * (L - 1);            // xp you need for level L: 2 → 100, 3 → 300, 4 → 600, 5 → 1000 ...
+  function petXP() {
+    const parts = [];
+    const add = (label, xp) => { if (xp > 0) parts.push([label, Math.round(xp)]); };
+    add("things in your collection", things.length * 15);
+    add("grid squares filled", pieces.reduce((n, p) => n + (p.cells || []).filter(Boolean).length, 0));
+    const letters = sheets.filter((s) => s.format !== "post");
+    add("8 by 11 squares filled", letters.reduce((n, s) => n + (s.cells || []).filter(Boolean).length, 0) * 3);
+    add("full 8 by 11 pages", letters.filter((s) => (s.cells || []).length && (s.cells || []).every(Boolean)).length * 100);
+    add("things on 3 × 4 posts", sheets.filter((s) => s.format === "post").reduce((n, s) => n + (s.items || []).length, 0) * 5);
+    add("pixel art", pixels.reduce((n, p) => n + 10 + (p.px || []).filter(Boolean).length / 20, 0));
+    add("things on the studio wall", walls.reduce((n, w) => n + (w.items || []).length, 0) * 4);
+    add("list items done", lists.reduce((n, l) => n + (l.items || []).filter((i) => i.done).length, 0) * 10);
+    add("list items written", lists.reduce((n, l) => n + (l.items || []).length, 0) * 2);
+    add("goal days done", goals.reduce((n, g) => n + Object.keys(g.days || {}).length, 0) * 8);
+    add("fitness days done", ((fit && fit.habits) || []).reduce((n, h) => n + Object.keys(h.days || {}).length, 0) * 8);
+    add("colors in the bank", colors.length * 2);
+    add("palettes", palettes.length * 10);
+    add("books in the library", books.length * 15);
+    add("taking care of it", Object.values(pet.care || {}).reduce((n, d) => n + d, 0));
+    const total = parts.reduce((n, p) => n + p[1], 0);
+    let level = 1; while (petLevelAt(level + 1) <= total) level++;
+    const day = today(); if ((pet.seen[day] || 0) < total) { pet.seen[day] = total; store.set("pet", pet); }
+    return { total, level, parts: parts.sort((a, b) => b[1] - a[1]) };
+  }
+  // how it's feeling. Nothing bad happens: it just tells you.
+  function petMood() {
+    const h = (t) => (Date.now() - (t || 0)) / 36e5;
+    const food = h(pet.fed) < 8 ? "full" : h(pet.fed) < 30 ? "a little hungry" : "hungry (it's fine, it just wants a snack)";
+    const love = h(pet.petted) < 8 ? "happy" : h(pet.petted) < 30 ? "a little lonely" : "wants a pat";
+    return { food, love, hungry: h(pet.fed) >= 8, lonely: h(pet.petted) >= 8 };
+  }
+  function petCare(kind) {
+    const day = today(), cap = 30;
+    pet.care = pet.care || {};
+    if (kind === "feed") pet.fed = Date.now(); else pet.petted = Date.now();
+    pet.care[day] = Math.min(cap, (pet.care[day] || 0) + (kind === "feed" ? 5 : 2));
+    savePet();
+  }
+  // the picture: the pink cow (or any thing from your collection) plus what it has unlocked
+  let petImg = null, petImgFor = null;
+  function petSprite(cb) {
+    const t = pet.thing && things.find((x) => x.id === pet.thing);
+    const src = (t && t.pixel) || "things/pink-cow-pixel.png";
+    if (petImg && petImgFor === src) { if (petImg.complete) cb(petImg); else petImg.addEventListener("load", () => cb(petImg), { once: true }); return; }
+    petImg = new Image(); petImgFor = src; petImg.onload = () => cb(petImg); petImg.src = src;
+  }
+  const PW = 48, PH = 60, PTOP = 10;                       // the pet's canvas: 48 wide, room above for a hat
+  function petDraw(cv, img, level, frame) {
+    const c = cv.getContext("2d"); cv.width = PW; cv.height = PH; c.imageSmoothingEnabled = false;
+    // where the body is
+    if (!img.box) {
+      const t = document.createElement("canvas"); t.width = 48; t.height = 48; const tc = t.getContext("2d"); tc.drawImage(img, 0, 0, 48, 48);
+      const d = tc.getImageData(0, 0, 48, 48).data; let x0 = 48, x1 = 0, y0 = 48, y1 = 0;
+      for (let i = 0; i < 48 * 48; i++) if (d[i * 4 + 3] > 60) { const x = i % 48, y = (i / 48) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const cxx = Math.round((x0 + x1) / 2); let ht = y0; while (ht < y1 && d[(ht * 48 + cxx) * 4 + 3] <= 60) ht++;
+      img.box = { x0, x1, y0, y1, cx: cxx, h: y1 - y0, head: ht };
+    }
+    const b = img.box, bob = frame % 2 ? 1 : 0, top = PTOP + b.y0 + bob, cx = b.cx; const head = PTOP + b.head + bob;
+    const px = (x, y, col, w = 1, h = 1) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    if (level >= 20) { [[-1, 1]].forEach(() => { for (let i = 0; i < 6; i++) { px(b.x0 - 6 + i, top + 16 + i - (frame % 2), "#cfe4f7", 3, 1); px(b.x1 + 4 - i, top + 16 + i - (frame % 2), "#cfe4f7", 3, 1); } }); }
+    c.drawImage(img, 0, PTOP + bob, 48, 48);
+    if (level >= 2) { px(cx - 7, top + Math.round(b.h * 0.38), "#ff8fb1aa", 2, 1); px(cx + 5, top + Math.round(b.h * 0.38), "#ff8fb1aa", 2, 1); }
+    if (level >= 3) { const x = b.x0 + 4, y = top + 2; px(x, y, "#e2407a", 2, 3); px(x + 4, y, "#e2407a", 2, 3); px(x + 2, y + 1, "#b8235a", 2, 1); }
+    if (level >= 4) { const x = b.x1 - 6, y = top + 3; px(x + 1, y, "#fff3a6"); px(x, y + 1, "#fff3a6"); px(x + 2, y + 1, "#fff3a6"); px(x + 1, y + 2, "#fff3a6"); px(x + 1, y + 1, "#f5a623"); }
+    if (level >= 8) { const y = top + Math.round(b.h * 0.5); for (let x = cx - 8; x <= cx + 8; x++) px(x, y, (x >> 1) % 2 ? "#7fb2e5" : "#f6f0e6", 1, 2); px(cx + 4, y + 2, "#7fb2e5", 2, 3); }
+    if (level >= 10) { const x = b.x0 + 8, y = top + 7; px(x + 1, y, "#ffd23f"); px(x, y + 1, "#ffd23f", 3, 1); px(x + 1, y + 2, "#ffd23f"); }
+    if (level >= 15) { c.strokeStyle = "#ffd23f"; c.lineWidth = 1; c.beginPath(); c.ellipse(cx + 0.5, head - 6.5, 6, 1.5, 0, 0, 7); c.stroke(); }
+    if (level >= 12) { const y = head - 2; px(cx - 4, y, "#ffc93c", 9, 3); px(cx - 4, y - 2, "#ffc93c"); px(cx, y - 2, "#ffc93c"); px(cx + 4, y - 2, "#ffc93c"); px(cx, y + 1, "#e2407a"); }
+    else if (level >= 7) { const y = head - 3; px(cx - 5, y + 3, "#4a3b5c", 11, 1); px(cx - 3, y - 1, "#4a3b5c", 7, 4); px(cx - 3, y + 2, "#e2407a", 7, 1); }
+    if (level >= 5 && frame % 4 < 2) { const s = [[b.x0 - 2, top + 4], [b.x1 + 2, top + 12], [b.x0 + 1, top + b.h - 8]][(frame >> 2) % 3]; px(s[0], s[1] - 1, "#fff6b0"); px(s[0] - 1, s[1], "#fff6b0", 3, 1); px(s[0], s[1] + 1, "#fff6b0"); }
+  }
+  function petPop(el, text) {
+    const r = el.getBoundingClientRect(), s = document.createElement("span");
+    s.className = "g-petpop"; s.textContent = text; s.style.left = (r.left + r.width / 2 + (Math.random() * 30 - 15)) + "px"; s.style.top = (r.top + 6) + "px";
+    document.body.appendChild(s); setTimeout(() => s.remove(), 1200);
+  }
+
+  // walking along the bottom of every page (or sitting, or hidden) — saved on this device only
+  let walker = null;
+  function petWalker() {
+    const mode = store.get("petShow", "walk");
+    if (mode === "hide" || root.dataset.page === "pet") { if (walker) { walker.el.remove(); cancelAnimationFrame(walker.raf); walker = null; } return; }
+    if (walker) { walker.mode = mode; return; }
+    const el = document.createElement("div"); el.className = "g-walker"; el.title = "pet me (double-click to visit)";
+    const cv = document.createElement("canvas"); el.appendChild(cv); document.body.appendChild(el);
+    walker = { el, cv, mode, x: 80, dir: 1, frame: 0, pause: 0, last: 0, level: petXP().level, raf: 0 };
+    el.addEventListener("click", () => { petCare("pet"); petPop(el, "♥"); });
+    el.addEventListener("dblclick", () => { location.hash = "#pet"; });
+    const step = (t) => {
+      const w = walker; if (!w) return;
+      w.raf = requestAnimationFrame(step);
+      if (t - w.last < 120) return; w.last = t;
+      const max = innerWidth - 80;
+      if (w.mode === "walk") {
+        if (w.pause > 0) w.pause--; else {
+          w.x += w.dir * 3; w.frame++;
+          if (w.x > max || w.x < 50) w.dir *= -1;
+          if (Math.random() < 0.01) w.pause = 15 + Math.random() * 30;
+          if (Math.random() < 0.004) w.dir *= -1;
+          if (w.level >= 6 && w.frame % 14 === 0) petPop(el, "♡");
+        }
+      } else if (w.frame % 8 === 0 && Math.random() < 0.3) w.frame++;
+      w.x = Math.min(Math.max(50, w.x), Math.max(50, max));
+      el.style.left = w.x + "px"; cv.style.transform = w.dir < 0 ? "scaleX(-1)" : "";
+      petSprite((img) => petDraw(cv, img, w.level, w.mode === "walk" && !w.pause ? w.frame : (w.frame >> 2)));
+    };
+    walker.raf = requestAnimationFrame(step);
+  }
+
+  function showPet() {
+    const v = $("rm-view"), x = petXP(), m = petMood();
+    const lo = petLevelAt(x.level), hi = petLevelAt(x.level + 1), pct = Math.round((x.total - lo) / (hi - lo) * 100);
+    const next = PET_UNLOCKS.find(([L]) => L > x.level);
+    const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5), k = d.toISOString().slice(0, 10);
+      const keys = Object.keys(pet.seen).sort(), prev = keys.filter((q) => q < k).pop(); return { k, label: d.toLocaleDateString("en-US", { weekday: "short" }).toLowerCase(), got: pet.seen[k] && prev ? Math.max(0, pet.seen[k] - pet.seen[prev]) : 0 }; });
+    const most = Math.max(1, ...days.map((d) => d.got)), mode = store.get("petShow", "walk");
+    const choices = things.filter((t) => t.pixel);
+    v.innerHTML = `<section class="g-pet">
+      <div class="g-pethome"><canvas id="rm-petcv"></canvas></div>
+      <div class="g-petside">
+        <p class="g-row"><input id="rm-petname" value="${esc(pet.name)}" aria-label="its name"> <span class="rm-why">level ${x.level}</span></p>
+        <div class="g-petbar" title="${x.total} xp"><i style="width:${pct}%"></i></div>
+        <p class="rm-why">${x.total - lo} / ${hi - lo} xp to level ${x.level + 1}${next ? " · next: " + next[1] + " at level " + next[0] : ""}</p>
+        <p class="g-row g-tabs"><button type="button" data-pc="feed">feed</button><button type="button" data-pc="pet">pet</button><button type="button" data-pc="play">play</button></p>
+        <p class="rm-why">${esc(pet.name)} is ${m.food} and ${m.love}.</p>
+        <p class="g-row g-tabs"><span class="rm-why">on the other pages</span>${[["walk", "walks around"], ["sit", "sits still"], ["hide", "stays home"]].map(([k, l]) => `<button type="button" data-pshow="${k}" class="${k === mode ? "on" : ""}">${l}</button>`).join("")}</p>
+        <p class="g-row"><span class="rm-why">who it is</span> <select id="rm-petwho"><option value="">pink cow</option>${choices.map((t) => `<option value="${t.id}"${t.id === pet.thing ? " selected" : ""}>${esc(t.title)}</option>`).join("")}</select></p>
+        <p class="rm-why g-pethead">xp this week</p>
+        <div class="g-petweek">${days.map((d) => `<span title="${d.got} xp"><i style="height:${Math.round(d.got / most * 100)}%"></i><b>${d.label}</b></span>`).join("")}</div>
+        <p class="rm-why g-pethead">where the xp comes from</p>
+        <ul class="g-petparts">${x.parts.map(([l, n]) => `<li><span>${esc(l)}</span><span>${n}</span></li>`).join("")}</ul>
+        <p class="rm-why g-pethead">cute things</p>
+        <ul class="g-petparts">${PET_UNLOCKS.map(([L, l]) => `<li class="${L <= x.level ? "" : "locked"}"><span>${esc(l)}</span><span>${L <= x.level ? "✓" : "level " + L}</span></li>`).join("")}</ul>
+      </div></section>`;
+    const cv = $("rm-petcv"); let frame = 0, hop = 0;
+    const draw = () => petSprite((img) => { petDraw(cv, img, x.level, frame); cv.style.transform = hop ? `translateY(-${hop}px)` : ""; });
+    clearInterval(showPet.t); showPet.t = setInterval(() => { if (root.dataset.page !== "pet") { clearInterval(showPet.t); return; } frame++; if (hop) hop = Math.max(0, hop - 6); draw(); }, 260);
+    draw();
+    v.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.pc;
+      if (k === "feed") { petCare("feed"); ["🍓", "🍰", "🥕", "🌸"].slice(0, 2).forEach((f, i) => setTimeout(() => petPop(cv, f), i * 200)); }
+      else if (k === "pet") { petCare("pet"); for (let i = 0; i < 3; i++) setTimeout(() => petPop(cv, "♥"), i * 150); }
+      else { petCare("pet"); hop = 30; petPop(cv, "♪"); }
+      setTimeout(showPet, 700);
+    }));
+    v.querySelectorAll("[data-pshow]").forEach((b) => b.addEventListener("click", () => { store.set("petShow", b.dataset.pshow); showPet(); }));
+    $("rm-petname").addEventListener("change", (e) => { pet.name = e.target.value.trim() || "cow"; savePet(); });
+    $("rm-petwho").addEventListener("change", (e) => { pet.thing = e.target.value; savePet(); showPet(); });
+  }
+
   function showFeed() {
     const v = $("rm-view");
     const all = feedItems();

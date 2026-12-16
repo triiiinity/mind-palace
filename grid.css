@@ -778,3 +778,25 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-loupe canvas{display:block;image-rendering:pixelated}
 .g-loupe span{display:flex;align-items:center;gap:6px;padding-top:4px;font:12px/1 monospace}
 .g-loupe i{width:18px;height:18px;border:1px solid #000;display:inline-block}
+
+/* pet */
+.g-pet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:calc(var(--g)*1);align-items:start}
+.g-pethome{height:calc(var(--g)*14);border:1px solid #000;background:linear-gradient(#fff 70%,#f3e7ee 70%);display:flex;align-items:flex-end;justify-content:center;padding-bottom:calc(var(--g)*1.5)}
+.g-pethome canvas{width:240px;height:300px;image-rendering:pixelated;transition:transform .2s}
+.g-petside input{width:calc(var(--g)*6)}
+.g-petbar{height:calc(var(--g)*.5);border:1px solid #000;margin:6px 0}
+.g-petbar i{display:block;height:100%;background:#f0a6c4}
+.g-pethead{margin-top:calc(var(--g)*1)}
+.g-petweek{display:flex;gap:6px;height:calc(var(--g)*3)}
+.g-petweek span{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+.g-petweek i{display:block;background:#f0a6c4;min-height:1px}
+.g-petweek b{font-weight:400;font-size:11px;text-align:center}
+.g-petparts{list-style:none;padding:0;margin:0;max-width:calc(var(--g)*12)}
+.g-petparts li{display:flex;justify-content:space-between;line-height:var(--g);border-bottom:1px solid #eee}
+.g-petparts li.locked{color:#aaa}
+.g-walker{position:fixed;bottom:0;z-index:50;cursor:pointer;user-select:none}
+.g-walker canvas{display:block;width:72px;height:90px;image-rendering:pixelated}
+.g-petpop{position:fixed;z-index:9999;pointer-events:none;color:#e2407a;font-size:16px;animation:g-petpop 1.2s ease-out forwards}
+@keyframes g-petpop{to{transform:translateY(-48px);opacity:0}}
+@media (max-width:700px){.g-pet{grid-template-columns:1fr}.g-pethome canvas{width:192px;height:240px}.g-walker canvas{width:48px;height:60px}}
+@media print{.g-walker{display:none}}
