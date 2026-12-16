@@ -47,9 +47,10 @@
           dirty[k] = Date.now(); localStorage.setItem("room:dirty", JSON.stringify(dirty));
         }
         localStorage.setItem("room:" + k, text);
-      } catch (e) { /* storage full or blocked */ }
+      } catch (e) { if (SYNC_KEYS.has(k)) storageFull = true; /* storage full or blocked: save online right away instead (see saveDue) */ }
     }
   };
+  let storageFull = false;     // this browser couldn't keep a change, so it has to go online soon
   let catchingUp = false;      // true while this page swaps in your other device's newer room and reloads: nothing old gets saved over it
   // when this device last changed something, as the page opens (for catching up with your other device)
   const OPENED_AT = store.get("localAt", 0);
@@ -1843,7 +1844,8 @@
 
   /* ---------- SAVE CODE: your room, saved online under a code ----------
      After the intro you get a code like trinity-k3x9qa. Everything you do is
-     saved under it (a few seconds after each change). On another browser,
+     saved in this browser right away, and online under the code twice a day
+     (SAVE_HOURS) or whenever you press "save now". On another browser,
      type the code on the intro page and your room comes back.
      Keep the code private: it's the key to your room.                  */
 
@@ -1856,17 +1858,38 @@
     store.set("localAt", Date.now());
     if (!share.code || !gardenReady) return;
     if (!caughtUp) { savePending = true; return; }
+    if (!saveDue()) return;
     clearTimeout(cloudTimer);
     cloudTimer = setTimeout(cloudSave, 4000);
   }
+  // saving online by itself: twice a day, at these hours (24-hour clock, your own time). If the site was closed
+  // then, it saves the next time it's open. "save now" saves any time.
+  const SAVE_HOURS = [13, 21];
+  let triedAt = 0;                                       // after a try that didn't work, wait 15 minutes
+  const unsaved = () => Object.keys(store.get("dirty", {})).some((k) => SYNC_KEYS.has(k));
+  function saveDue() {
+    if (storageFull) return true;
+    if (!unsaved() || Date.now() - triedAt < 9e5) return false;
+    const now = new Date(), slots = [];
+    [-1, 0].forEach((d) => SAVE_HOURS.forEach((h) => slots.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, h).getTime())));
+    const last = Math.max(...slots.filter((t) => t <= now.getTime()));
+    return store.get("cloudAt", 0) < last;
+  }
+  setInterval(() => { if (share.code && caughtUp && !catchingUp && !cloudTimer && !storageFull && saveDue()) cloudSave(); }, 60000);
+  const savedLine = () => {
+    const at = store.get("cloudAt", 0);
+    return (at ? "last saved " + new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).toLowerCase() : "") +
+      (unsaved() ? (at ? " · " : "") + "newer changes are only on this device" : "");
+  };
   async function cloudSave() {
     if (!share.code) return false;
+    clearTimeout(cloudTimer); cloudTimer = null; triedAt = Date.now();
     try {
       const data = exportData(), started = Date.now();
       data.base = store.get("syncedAt", null);
       const r = await fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
-      if (r.ok) { store.set("pushedAt", data.savedAt); store.set("syncedAt", data.savedAt); clearDirty(started); }
-      if (r.status === 409) { pullCloud().then((newer) => { if (newer) location.reload(); }); return false; }   // your other device saved something since: combine them
+      if (r.ok) { store.set("pushedAt", data.savedAt); store.set("syncedAt", data.savedAt); store.set("saveAgain", false); storageFull = false; clearDirty(started); }
+      if (r.status === 409) { store.set("saveAgain", true); pullCloud().then((newer) => { if (newer) location.reload(); }); return false; }   // your other device saved something since: combine them
       cloudState = r.ok ? "saved " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase() : r.status === 503 ? "online saving isn't switched on yet" : "couldn't save (" + r.status + ")";
       store.set("cloudAt", r.ok ? Date.now() : store.get("cloudAt", 0));
     } catch (e) { cloudState = "couldn't reach the site (saved in this browser)"; }
@@ -5966,8 +5989,8 @@
 
   /* ============================================================
      SAVE CODE + SYNC between your computer and your phone.
-     Every change is saved online under your save code a few seconds
-     later. When the site opens (or you come back to it), it checks
+     Changes are saved online under your save code twice a day, or when
+     you press "save now" (see SAVE_HOURS). When the site opens (or you come back to it), it checks
      online: if the room there is newer (you used your other device),
      this one catches up. Whichever device changed last wins.
      ============================================================ */
@@ -6031,19 +6054,21 @@
         return true;
       }
       if (synced == null) store.set("syncedAt", there);
-      if (mine.length) cloudSave();
+      if (!mine.length) store.set("saveAgain", false);
+      if (mine.length && (store.get("saveAgain", false) || saveDue())) cloudSave();     // finish a save that had to combine two devices first, or one that's due
     } catch (e) { /* offline: keep going with what's here */ }
     return false;
   }
-  // leaving the page (or switching apps): save right away instead of in a few seconds
+  // leaving the page (or switching apps): if a save is due, do it right away
   document.addEventListener("visibilitychange", () => {
     if (catchingUp) return;
     if (document.visibilityState === "hidden") {
-      if (share.code && Object.keys(store.get("dirty", {})).length && caughtUp) {
+      if (share.code && caughtUp && saveDue()) {
+        triedAt = Date.now();
         clearTimeout(cloudTimer); cloudTimer = null;
         const data = exportData(), started = Date.now(); data.base = store.get("syncedAt", null);
         fetch("/api/room/" + encodeURIComponent(share.code), { method: "PUT", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify(data) })
-          .then((r) => { if (r.ok) { store.set("pushedAt", data.savedAt); store.set("syncedAt", data.savedAt); clearDirty(started); } }).catch(() => {});
+          .then((r) => { if (r.ok) { store.set("pushedAt", data.savedAt); store.set("syncedAt", data.savedAt); store.set("cloudAt", Date.now()); storageFull = false; clearDirty(started); } }).catch(() => {});
       }
     } else if (caughtUp) {
       pullCloud().then((newer) => { if (newer) location.reload(); });
@@ -6060,12 +6085,12 @@
 
   function showSave() {
     const v = $("rm-view");
-    const at = store.get("cloudAt", 0);
     v.innerHTML = `
       ${share.code
         ? `<div class="g-row rm-why">your save code</div>
            <div class="g-code">${esc(share.code)}</div>
-           <div class="g-row"><button type="button" id="rm-scopy">copy</button><button type="button" id="rm-snow">save now</button><span class="rm-why" id="rm-cloudst">${at ? "last saved " + new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).toLowerCase() : ""}</span></div>`
+           <div class="g-row"><button type="button" id="rm-scopy">copy</button><button type="button" id="rm-snow">save now</button><span class="rm-why" id="rm-cloudst">${savedLine()}</span></div>
+           <div class="g-row rm-why">saves online by itself around 1 pm and 9 pm. press save now before switching to another device.</div>`
         : `<div class="g-row"><button type="button" id="rm-smake">make my save code</button></div>`}
       <div class="g-row rm-why g-gap">open your room on this device</div>
       <form class="g-bar" id="rm-sopen" autocomplete="off"><input name="code" placeholder="type a save code" aria-label="save code" autocapitalize="none" spellcheck="false"><button type="submit">open</button></form>
