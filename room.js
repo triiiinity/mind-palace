@@ -1851,7 +1851,46 @@
     c.querySelector(".rm-x").addEventListener("click", () => { c.hidden = true; });
   }
 
+  // saving smaller: the color bank repeats the same little picture for every color picked from it,
+  // so online each picture is kept once (in "thumbs") and the colors point to it
+  function packColors(list, table) {
+    const seen = new Map();
+    return list.map((c) => {
+      const th = c.from && c.from.thumb;
+      if (!th || !/^data:/.test(th)) return c;
+      if (!seen.has(th)) { seen.set(th, "@t" + table.length); table.push(th); }
+      return { ...c, from: { ...c.from, thumb: seen.get(th) } };
+    });
+  }
+  function unpackRoom(d) {
+    if (d && d.thumbs && Array.isArray(d.colors))
+      d.colors = d.colors.map((c) => { const th = c.from && c.from.thumb; return th && /^@t\d+$/.test(th) ? { ...c, from: { ...c.from, thumb: d.thumbs[+th.slice(2)] || "" } } : c; });
+    if (d) delete d.thumbs;
+    return d;
+  }
+  // big pictures kept inside the room (changed photos): move them to file storage, keep a small preview
+  async function moveBigPictures() {
+    if (!share.code || moveBigPictures.busy) return; moveBigPictures.busy = true;
+    let moved = false;
+    for (const w of collection.filter((x) => /^data:/.test(x.img || "") && x.img.length > 20000)) {
+      try {
+        const id = ("pic" + String(w.id).replace(/[^a-z0-9]/gi, "").toLowerCase()).slice(0, 24);
+        const blob = await (await fetch(w.img)).blob();
+        const r = await fetch(fileUrl(id), { method: "PUT", headers: { "content-type": blob.type || "image/jpeg" }, body: blob });
+        if (!r.ok) continue;
+        const im = await blobImage(blob), k = Math.min(1, 240 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k)); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+        w.img = fileUrl(id); if (/^data:/.test(w.thumb || "")) w.thumb = cv.toDataURL("image/jpeg", 0.8); w.updated = new Date().toISOString(); moved = true;
+      } catch (e) {}
+    }
+    if (moved) { store.set("collection", collection); cloudSoon(); }
+    moveBigPictures.busy = false;
+  }
   function exportData() {
+    const thumbs = [];
+    return { thumbs, ...exportRaw(), colors: packColors(colors, thumbs) };
+  }
+  function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
       fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls, palettes, sheets };
   }
@@ -1868,6 +1907,7 @@
   // fresh = this browser has nothing of its own yet, so the room's name, "now" and settings come along too
   function importData(d, fresh) {
     if (!d || !d.room) throw new Error("not a room backup");
+    unpackRoom(d);
     const merge = (here, there, key) => here.concat((there || []).filter((t) => !here.some((m) => m[key] === t[key])));
     mine = mine.concat((d.mine || []).filter((t) => !isMine(t.name)));
     collection = merge(collection, d.collection, "id");
@@ -6358,7 +6398,7 @@
       const r = await fetch("/api/room/" + encodeURIComponent(share.code), { cache: "no-store", signal: ctl.signal });
       clearTimeout(tm);
       if (!r.ok) return false;
-      const d = await r.json();
+      const d = unpackRoom(await r.json());
       const there = d.savedAt || 0, synced = store.get("syncedAt", null);
       const dirty = store.get("dirty", {}), mine = Object.keys(dirty).filter((k) => SYNC_KEYS.has(k));
       if (force) mine.length = 0;
@@ -6463,6 +6503,7 @@
   pullCloud(OPENED_AT).then((newer) => {
     if (newer) return location.reload();
     caughtUp = true;
+    setTimeout(moveBigPictures, 3000);
     // clean up any doubles from before, then add new prepared things (only now, so two devices can't both add them)
     if (dedupeThings()) saveThings();
     if (root.dataset.page === "collection") showThings();
