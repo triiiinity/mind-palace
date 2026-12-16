@@ -58,7 +58,7 @@ const MENU_ICONS = {
   pixel: `<path d="M3 3h3v3H3zM9 3h3v3H9zM6 6h3v3H6zM3 9h3v3H3zM9 9h3v3H9z" fill="currentColor" stroke="none"/>`,
   wall: `<rect x="2.5" y="3.5" width="5" height="6"/><rect x="8.5" y="5.5" width="4" height="3"/><rect x="5.5" y="10.5" width="4" height="2"/>`,
   key: `<circle cx="5" cy="7.5" r="2.5"/><path d="M7.5 7.5h5.5M11 7.5v2M12.5 7.5v1.5"/>`,
-  paw: `<circle cx="7.5" cy="9.5" r="2.6"/><circle cx="3.8" cy="6.2" r="1.2"/><circle cx="6" cy="3.8" r="1.2"/><circle cx="9" cy="3.8" r="1.2"/><circle cx="11.2" cy="6.2" r="1.2"/>`,
+  paw: `<path d="M7.5 12.5 2.8 7.9a2.6 2.6 0 0 1 3.7-3.7l1 1 1-1a2.6 2.6 0 0 1 3.7 3.7z"/>`,
   clock: `<circle cx="7.5" cy="7.5" r="5.5"/><path d="M7.5 4.5v3.2l2.2 1.4"/>`,
   sheet: `<rect x="3.5" y="1.5" width="8" height="12"/><path d="M5.5 4.5h4v4h-4z"/>`,
   grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
