@@ -4799,7 +4799,8 @@
      grids, pixel art, saved pictures or a picture from your computer; move
      them, make them bigger or smaller; draw on top; download it.
      ============================================================ */
-  const POST_W = 1080, POST_H = 1440, POST_DRAW = 4;        // the drawing layer: one drawing pixel = 4 post pixels
+  const POST_W = 1080, POST_DRAW = 4; let POST_H = 1440;      // 3 × 4 post: 1080 × 1440. story: 1080 × 1920
+  const postH = (sh) => (sh && sh.story ? 1920 : 1440), postKind = (sh) => (sh && sh.story ? "story" : "3 × 4 post");        // the drawing layer: one drawing pixel = 4 post pixels
   const newPost = () => ({ id: uid().replace(/[^a-z0-9]/g, ""), format: "post", name: "post " + (sheets.filter((x) => x.format === "post").length + 1), cells: [], items: [],
     bg: "#ffffff", lines: false, snap: true, pics: true, drawOn: true, draw: "", thumb: "", updated: new Date().toISOString() });
   // a grid as a picture (its real proportions), for posts
@@ -4823,7 +4824,8 @@
   };
   const sharp = (it) => it.kind === "pixel" || (it.kind === "thing" && it.show === "pixel");
   async function postPicture(sh, scale) {
-    const cv = document.createElement("canvas"); cv.width = Math.round(POST_W * scale); cv.height = Math.round(POST_H * scale);
+    const PH = postH(sh);
+    const cv = document.createElement("canvas"); cv.width = Math.round(POST_W * scale); cv.height = Math.round(PH * scale);
     const c = cv.getContext("2d"); c.fillStyle = sh.bg || "#fff"; c.fillRect(0, 0, cv.width, cv.height);
     let skipped = 0;
     if (sh.pics !== false) for (const it of sh.items) {
@@ -4849,16 +4851,17 @@
   }
 
   function showPost(sh) {
+    POST_H = postH(sh);
     const v = $("rm-view"), G = GRID_SIZE;
     let sel = null, tool = "pen", mode = sheetState.mode === "draw" ? "draw" : "arrange";
     const src = sheetState.postSrc || "things";
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? " (3 × 4)" : ""}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : " (3 × 4)") : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
-        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option></select>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select>
         <button type="button" id="rm-scopy">copy</button>
-        <button type="button" id="rm-spng" title="1080 × 1440, the size Instagram uses">download</button>
+        <button type="button" id="rm-spng" title="${sh.story ? "1080 × 1920" : "1080 × 1440"}, the size Instagram uses">download</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-slayers">
@@ -4909,10 +4912,10 @@
       el.classList.toggle("on", sel === it);
     };
     const drawAll = () => {
-      const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - 6 * G) * 3 / 4));
+      const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - 6 * G) * POST_W / POST_H));
       const w = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2));     // stays 3 × 4 and on the grid
       S = w / POST_W;
-      post.style.width = w + "px"; post.style.height = w * 4 / 3 + "px"; post.style.background = sh.bg || "#fff";
+      post.style.width = w + "px"; post.style.height = w * POST_H / POST_W + "px"; post.style.background = sh.bg || "#fff";
       post.style.setProperty("--pstep", w / 12 + "px");
       post.classList.toggle("lines", !!sh.lines); post.classList.toggle("nopics", sh.pics === false);
       dcv.style.display = sh.drawOn === false ? "none" : "";
@@ -5070,6 +5073,7 @@
       const f = e.target.value; if (!f) return;
       let s2;
       if (f === "post") s2 = newPost();
+      else if (f === "story") { s2 = newPost(); s2.story = true; s2.name = "story " + (sheets.filter((x) => x.story).length + 1); }
       else { s2 = newSheet(); if (sh.format !== "post") Object.assign(s2, { cols: sh.cols, rows: sh.rows, gap: sh.gap, cells: Array(sh.cols * sh.rows).fill(""), show: sh.show, lines: sh.lines, caption: sh.caption }); }
       sheets.push(s2); sheetState.cur = s2.id; saveSheets(); showSheet();
     });
@@ -5089,9 +5093,9 @@
     const hasRocks = things.some(isRock) && !tags.includes("rocks");
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? " (3 × 4)" : ""}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : " (3 × 4)") : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
-        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option></select><button type="button" id="rm-scopy">copy</button>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select><button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-sprint">print</button><button type="button" id="rm-spng" title="a picture of the page, 300 dots to an inch">download</button><button type="button" id="rm-sclearpng" title="a PNG with nothing behind the pictures, for printing on tracing paper">see-through png</button><button type="button" id="rm-strace" class="${store.get("tracing", false) ? "on" : ""}" title="see the page on tracing paper">tracing paper</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
@@ -5379,7 +5383,7 @@
     const out = [];
     pieces.forEach((p) => out.push({ at: p.updated, kind: "grid", name: p.name, thumb: gridThumb(p), frame: true, sub: `${p.cells.filter((c) => !c).length ? p.cells.filter((c) => !c).length + " empty" : "all filled"}`,
       go: () => { gridState.cur = p.id; savePieces(); location.hash = "#grids"; } }));
-    sheets.forEach((s) => { if (s.format === "post") { out.push({ at: s.updated, kind: "3 × 4 post", name: s.name, thumb: s.thumb, frame: true, sub: `${s.items.length} picture${s.items.length === 1 ? "" : "s"}`, go: () => { sheetState.cur = s.id; saveSheets(); location.hash = "#sheet"; } }); return; }
+    sheets.forEach((s) => { if (s.format === "post") { out.push({ at: s.updated, kind: postKind(s), name: s.name, thumb: s.thumb, frame: true, sub: `${s.items.length} picture${s.items.length === 1 ? "" : "s"}`, go: () => { sheetState.cur = s.id; saveSheets(); location.hash = "#sheet"; } }); return; }
       const n = s.cells.filter(Boolean).length; out.push({ at: s.updated, kind: "8 by 11", name: s.name, sheet: s, sub: `${n} of ${s.cols * s.rows}`,
       go: () => { sheetState.cur = s.id; saveSheets(); location.hash = "#sheet"; } }); });
     pixels.forEach((p) => out.push({ at: p.updated, kind: "pixel art", name: p.name, thumb: pixelPicture(p), px: true, sub: `${p.w} × ${p.h}`,
