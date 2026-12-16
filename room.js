@@ -4866,7 +4866,8 @@
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-slayers">
-        <label class="rm-why">squares across <select id="rm-pacross">${[2, 3, 4, 5, 6, 8].map((n) => `<option${n === (sh.across || 4) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="rm-why">squares across <select id="rm-pacross">${[4, 6, 8, 10, 12, 15, 18, 20, 24, 30, 36].map((n) => `<option${n === (sh.across || 4) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        <button type="button" id="rm-pall" title="every thing in your collection, tiny, in order, each in its own square">add all my things</button>
         <span class="g-tabs"><span class="rm-why">collection as</span><button type="button" data-pall="photo" class="${(sh.show || "photo") === "photo" ? "on" : ""}">photo</button><button type="button" data-pall="pixel" class="${sh.show === "pixel" ? "on" : ""}">pixel</button></span>
         <label class="rm-why">background <input type="color" id="rm-pbg" value="${esc(sh.bg || "#ffffff")}"></label>
         <span class="rm-why">layers</span>
@@ -5063,6 +5064,24 @@
     $("rm-psnap").addEventListener("change", (e) => { sh.snap = e.target.checked; touch(); });
     sheetsToolbar(sh);
     // clicking collection things fills the squares in order; change how many squares go across (the ones already placed are redone to fit)
+    $("rm-pall").addEventListener("click", async () => {
+      const here = new Set(sh.items.filter((x) => x.kind === "thing").map((x) => x.ref)), todo = things.filter((t) => !here.has(t.id));
+      const total = todo.length + sh.items.filter((x) => x.slot != null).length;
+      let n = 4; while (n < 60 && n * Math.floor(POST_H / (POST_W / n)) < total) n++;      // small enough squares that everything fits
+      sh.across = n; showPost(sh);
+      const cell = POST_W / n, used = new Set(sh.items.map((x) => x.slot).filter((x) => x != null)); let slot = 0;
+      for (const t of todo) {
+        while (used.has(slot)) slot++; used.add(slot);
+        sh.items.push({ id: uid(), kind: "thing", ref: t.id, show: sh.show || "photo", slot, w: Math.round(cell), h: Math.round(cell), x: Math.round((slot % n) * cell), y: Math.round(Math.floor(slot / n) * cell) });
+      }
+      relayout(); touch(); showPost(sh);
+    });
+    const relayout = () => { const n = sh.across || 4, cell = POST_W / n, rows = Math.floor(POST_H / cell);
+      sh.items.filter((x) => x.slot != null).sort((a, b) => a.slot - b.slot).forEach((x, i) => {
+        if (i >= n * rows) { x.slot = null; return; }
+        x.slot = i; const ar = x.w / x.h, k = cell, ww = Math.round(ar >= 1 ? k : k * ar), hh = Math.round(ar >= 1 ? k / ar : k);
+        x.w = ww; x.h = hh; x.x = Math.round((i % n) * cell + (cell - ww) / 2); x.y = Math.round(Math.floor(i / n) * cell + (cell - hh) / 2);
+      }); };
     $("rm-pacross").addEventListener("change", (e) => {
       sh.across = +e.target.value; const n = sh.across, cell = POST_W / n, rows = Math.floor(POST_H / cell);
       sh.items.filter((x) => x.slot != null).sort((a, b) => a.slot - b.slot).forEach((x, i) => {
