@@ -5475,7 +5475,10 @@
   const savePet = () => { store.set("pet", pet); cloudSoon(); };
   const PET_UNLOCKS = [
     [2, "rosy cheeks"], [3, "a little bow"], [4, "a flower"], [5, "sparkles"], [6, "hearts when it walks"],
-    [7, "a tiny hat"], [8, "a striped scarf"], [10, "a star clip"], [12, "a crown (instead of the hat)"], [15, "a halo"], [20, "little wings"]];
+    [7, "a tiny hat"], [8, "a striped scarf"], [9, "tiny glasses"], [10, "a star clip"], [11, "a balloon"],
+    [12, "a crown (instead of the hat)"], [13, "a pebble friend"], [14, "a butterfly"], [15, "a halo"], [20, "little wings"]];
+  // where it lives: little pixel rooms, more open up as it levels
+  const PET_ROOMS = [["room", "a cozy room", 1], ["meadow", "a meadow", 1], ["beach", "the beach", 3], ["night", "a starry night", 5], ["rocks", "a rock garden", 7], ["clouds", "pink clouds", 9], ["snow", "snow", 11]];
   const petLevelAt = (L) => 50 * L * (L - 1);            // xp you need for level L: 2 → 100, 3 → 300, 4 → 600, 5 → 1000 ...
   function petXP() {
     const parts = [];
@@ -5498,7 +5501,14 @@
     add("taking care of it", Object.values(pet.care || {}).reduce((n, d) => n + d, 0));
     const total = parts.reduce((n, p) => n + p[1], 0);
     let level = 1; while (petLevelAt(level + 1) <= total) level++;
-    const day = today(); if ((pet.seen[day] || 0) < total) { pet.seen[day] = total; store.set("pet", pet); }
+    const day = today();
+    pet.start = pet.start || {};
+    if (pet.start[day] == null) {      // where today began: yesterday's (or the last day's) total, or, the first time, everything not added today
+      const prev = Object.keys(pet.seen).filter((k) => k < day).sort().pop();
+      pet.start[day] = prev ? pet.seen[prev] : total - things.filter((t) => String(t.added || "").slice(0, 10) === day).length * 15 - ((pet.care || {})[day] || 0);
+      store.set("pet", pet);
+    }
+    if ((pet.seen[day] || 0) < total) { pet.seen[day] = total; store.set("pet", pet); }
     return { total, level, parts: parts.sort((a, b) => b[1] - a[1]) };
   }
   // how it's feeling. Nothing bad happens: it just tells you.
@@ -5525,6 +5535,7 @@
   }
   const PW = 48, PH = 60, PTOP = 10;                       // the pet's canvas: 48 wide, room above for a hat
   function petDraw(cv, img, level, frame) {
+    const on = (L) => level >= L && !(pet.off || []).includes(L);
     const c = cv.getContext("2d"); cv.width = PW; cv.height = PH; c.imageSmoothingEnabled = false;
     // where the body is
     if (!img.box) {
@@ -5536,17 +5547,21 @@
     }
     const b = img.box, bob = frame % 2 ? 1 : 0, top = PTOP + b.y0 + bob, cx = b.cx; const head = PTOP + b.head + bob;
     const px = (x, y, col, w = 1, h = 1) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
-    if (level >= 20) { [[-1, 1]].forEach(() => { for (let i = 0; i < 6; i++) { px(b.x0 - 6 + i, top + 16 + i - (frame % 2), "#cfe4f7", 3, 1); px(b.x1 + 4 - i, top + 16 + i - (frame % 2), "#cfe4f7", 3, 1); } }); }
+    if (on(20)) { [[-1, 1]].forEach(() => { for (let i = 0; i < 6; i++) { px(b.x0 - 6 + i, top + 16 + i - (frame % 2), "#cfe4f7", 3, 1); px(b.x1 + 4 - i, top + 16 + i - (frame % 2), "#cfe4f7", 3, 1); } }); }
     c.drawImage(img, 0, PTOP + bob, 48, 48);
-    if (level >= 2) { px(cx - 7, top + Math.round(b.h * 0.38), "#ff8fb1aa", 2, 1); px(cx + 5, top + Math.round(b.h * 0.38), "#ff8fb1aa", 2, 1); }
-    if (level >= 3) { const x = b.x0 + 4, y = top + 2; px(x, y, "#e2407a", 2, 3); px(x + 4, y, "#e2407a", 2, 3); px(x + 2, y + 1, "#b8235a", 2, 1); }
-    if (level >= 4) { const x = b.x1 - 6, y = top + 3; px(x + 1, y, "#fff3a6"); px(x, y + 1, "#fff3a6"); px(x + 2, y + 1, "#fff3a6"); px(x + 1, y + 2, "#fff3a6"); px(x + 1, y + 1, "#f5a623"); }
-    if (level >= 8) { const y = top + Math.round(b.h * 0.5); for (let x = cx - 8; x <= cx + 8; x++) px(x, y, (x >> 1) % 2 ? "#7fb2e5" : "#f6f0e6", 1, 2); px(cx + 4, y + 2, "#7fb2e5", 2, 3); }
-    if (level >= 10) { const x = b.x0 + 8, y = top + 7; px(x + 1, y, "#ffd23f"); px(x, y + 1, "#ffd23f", 3, 1); px(x + 1, y + 2, "#ffd23f"); }
-    if (level >= 15) { c.strokeStyle = "#ffd23f"; c.lineWidth = 1; c.beginPath(); c.ellipse(cx + 0.5, head - 6.5, 6, 1.5, 0, 0, 7); c.stroke(); }
-    if (level >= 12) { const y = head - 2; px(cx - 4, y, "#ffc93c", 9, 3); px(cx - 4, y - 2, "#ffc93c"); px(cx, y - 2, "#ffc93c"); px(cx + 4, y - 2, "#ffc93c"); px(cx, y + 1, "#e2407a"); }
-    else if (level >= 7) { const y = head - 3; px(cx - 5, y + 3, "#4a3b5c", 11, 1); px(cx - 3, y - 1, "#4a3b5c", 7, 4); px(cx - 3, y + 2, "#e2407a", 7, 1); }
-    if (level >= 5 && frame % 4 < 2) { const s = [[b.x0 - 2, top + 4], [b.x1 + 2, top + 12], [b.x0 + 1, top + b.h - 8]][(frame >> 2) % 3]; px(s[0], s[1] - 1, "#fff6b0"); px(s[0] - 1, s[1], "#fff6b0", 3, 1); px(s[0], s[1] + 1, "#fff6b0"); }
+    if (on(2)) { px(cx - 7, top + Math.round(b.h * 0.38), "#ff8fb1aa", 2, 1); px(cx + 5, top + Math.round(b.h * 0.38), "#ff8fb1aa", 2, 1); }
+    if (on(3)) { const x = b.x0 + 4, y = top + 2; px(x, y, "#e2407a", 2, 3); px(x + 4, y, "#e2407a", 2, 3); px(x + 2, y + 1, "#b8235a", 2, 1); }
+    if (on(4)) { const x = b.x1 - 6, y = top + 3; px(x + 1, y, "#fff3a6"); px(x, y + 1, "#fff3a6"); px(x + 2, y + 1, "#fff3a6"); px(x + 1, y + 2, "#fff3a6"); px(x + 1, y + 1, "#f5a623"); }
+    if (on(8)) { const y = top + Math.round(b.h * 0.5); for (let x = cx - 8; x <= cx + 8; x++) px(x, y, (x >> 1) % 2 ? "#7fb2e5" : "#f6f0e6", 1, 2); px(cx + 4, y + 2, "#7fb2e5", 2, 3); }
+    if (on(10)) { const x = b.x0 + 8, y = top + 7; px(x + 1, y, "#ffd23f"); px(x, y + 1, "#ffd23f", 3, 1); px(x + 1, y + 2, "#ffd23f"); }
+    if (on(15)) { c.strokeStyle = "#ffd23f"; c.lineWidth = 1; c.beginPath(); c.ellipse(cx + 0.5, head - 6.5, 6, 1.5, 0, 0, 7); c.stroke(); }
+    if (on(12)) { const y = head - 2; px(cx - 4, y, "#ffc93c", 9, 3); px(cx - 4, y - 2, "#ffc93c"); px(cx, y - 2, "#ffc93c"); px(cx + 4, y - 2, "#ffc93c"); px(cx, y + 1, "#e2407a"); }
+    else if (on(7)) { const y = head - 3; px(cx - 5, y + 3, "#4a3b5c", 11, 1); px(cx - 3, y - 1, "#4a3b5c", 7, 4); px(cx - 3, y + 2, "#e2407a", 7, 1); }
+    if (on(5) && frame % 4 < 2) { const s = [[b.x0 - 2, top + 4], [b.x1 + 2, top + 12], [b.x0 + 1, top + b.h - 8]][(frame >> 2) % 3]; px(s[0], s[1] - 1, "#fff6b0"); px(s[0] - 1, s[1], "#fff6b0", 3, 1); px(s[0], s[1] + 1, "#fff6b0"); }
+    if (on(9)) { const y = top + Math.round(b.h * 0.28); c.strokeStyle = "#3b2f4a"; c.lineWidth = 1; c.strokeRect(cx - 8.5, y - 0.5, 5, 4); c.strokeRect(cx + 3.5, y - 0.5, 5, 4); px(cx - 3, y + 1, "#3b2f4a", 6, 1); }
+    if (on(11)) { const sw = frame % 4 < 2 ? 0 : 1, bx = Math.min(44, b.x1 + 4) + sw; for (let y = top - 1; y < top + 18; y++) px(bx - ((y - top) >> 3), y + 6, "#888"); px(bx - 2, top - 7, "#ff7aa8", 5, 6); px(bx - 1, top - 8, "#ff7aa8", 3, 1); px(bx - 1, top - 6, "#ffd0e0"); }
+    if (on(13)) { const y = PTOP + b.y1 - 4 + (frame % 4 === 0 ? -1 : 0), x = Math.max(0, b.x0 - 8); px(x + 1, y, "#9a958f", 6, 1); px(x, y + 1, "#a9a39c", 8, 4); px(x + 1, y + 5, "#8a857f", 6, 1); px(x + 2, y + 2, "#333"); px(x + 5, y + 2, "#333"); px(x + 1, y + 3, "#ffb3c7"); px(x + 6, y + 3, "#ffb3c7"); }
+    if (on(14)) { const t = frame % 8, x = b.x1 - 2 + (t < 4 ? t : 8 - t), y = top + 2 - (t % 3), o = frame % 2; px(x, y, "#b48cff", 2, 2 - o); px(x + 3, y, "#b48cff", 2, 2 - o); px(x + 2, y, "#3b2f4a", 1, 3); }
   }
   function petPop(el, text) {
     const r = el.getBoundingClientRect(), s = document.createElement("span");
@@ -5576,7 +5591,7 @@
           if (w.x > max || w.x < 50) w.dir *= -1;
           if (Math.random() < 0.01) w.pause = 15 + Math.random() * 30;
           if (Math.random() < 0.004) w.dir *= -1;
-          if (w.level >= 6 && w.frame % 14 === 0) petPop(el, "♡");
+          if (w.level >= 6 && !(pet.off || []).includes(6) && w.frame % 14 === 0) petPop(el, "♡");
         }
       } else if (w.frame % 8 === 0 && Math.random() < 0.3) w.frame++;
       w.x = Math.min(Math.max(50, w.x), Math.max(50, max));
@@ -5586,43 +5601,89 @@
     walker.raf = requestAnimationFrame(step);
   }
 
+  // the little pixel rooms (96 × 96), drawn by hand in code; frame makes things twinkle and drift
+  function petRoom(c, name, frame) {
+    const px = (x, y, col, w = 1, h = 1) => { c.fillStyle = col; c.fillRect(x, y, w, h); };
+    const rnd = (i) => { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+    const cloud = (x, y, col) => { px(x + 2, y, col, 8, 1); px(x, y + 1, col, 13, 3); px(x + 4, y - 1, col, 4, 1); };
+    if (name === "room") {
+      for (let x = 0; x < 96; x++) px(x, 0, (x >> 3) % 2 ? "#fbe3ec" : "#f6d3e0", 1, 64);
+      px(0, 64, "#c9a27e", 96, 32); for (let y = 66; y < 96; y += 6) px(0, y, "#b8916e", 96, 1);
+      px(58, 12, "#fff", 26, 22); px(60, 14, "#bfe3ff", 22, 18); px(70, 14, "#fff", 2, 18); px(60, 22, "#fff", 22, 2); cloud(61 + (frame >> 3) % 10, 16, "#fff");
+      px(10, 70, "#e88bb0", 30, 5); px(12, 75, "#d46f99", 26, 2);              // a rug
+      px(8, 40, "#7a5a3c", 2, 24); px(4, 36, "#ffd36e", 10, 5);               // a lamp
+    } else if (name === "meadow") {
+      px(0, 0, "#cfeaff", 96, 60); cloud(10 + (frame >> 2) % 96 - 20, 10, "#fff"); cloud(60 - (frame >> 3) % 40, 22, "#fff");
+      px(0, 58, "#9fd67f", 96, 38); for (let i = 0; i < 40; i++) px(Math.floor(rnd(i) * 96), 60 + Math.floor(rnd(i + 99) * 34), i % 3 ? "#7fc05f" : "#b8e39a", 1, 2);
+      for (let i = 0; i < 12; i++) { const x = Math.floor(rnd(i + 7) * 92), y = 64 + Math.floor(rnd(i + 50) * 28), col = ["#ff8fb1", "#fff", "#ffe066", "#c8a2ff"][i % 4]; px(x, y, col); px(x - 1, y + 1, col); px(x + 1, y + 1, col); px(x, y + 2, col); px(x, y + 1, "#f5b700"); }
+    } else if (name === "beach") {
+      px(0, 0, "#bfe8ff", 96, 44); px(70, 8, "#ffe27a", 10, 10); px(72, 6, "#ffe27a", 6, 14);
+      px(0, 44, "#6cc3e8", 96, 16); for (let i = 0; i < 8; i++) px(((i * 13 + (frame >> 1)) % 100) - 4, 46 + (i % 3) * 4, "#a8e0f5", 5, 1);
+      px(0, 58, "#bfeaf7", 96, 2); px(0, 60, "#f3dfb5", 96, 36);
+      for (let i = 0; i < 6; i++) { const x = Math.floor(rnd(i + 3) * 90), y = 66 + Math.floor(rnd(i + 30) * 26); px(x, y, "#f7c6d4", 3, 2); px(x + 1, y - 1, "#f7c6d4"); }
+    } else if (name === "night") {
+      px(0, 0, "#1f2350", 96, 64); px(74, 8, "#fff7cf", 8, 8); px(76, 7, "#fff7cf", 4, 10); px(78, 8, "#1f2350", 5, 6);
+      for (let i = 0; i < 30; i++) if ((i + (frame >> 1)) % 7) px(Math.floor(rnd(i) * 96), Math.floor(rnd(i + 40) * 56), i % 4 ? "#fff" : "#ffe9a8");
+      px(0, 64, "#263d33", 96, 32); for (let i = 0; i < 6; i++) if ((frame + i * 3) % 10 < 6) px(Math.floor(rnd(i + 9) * 92), 66 + Math.floor(rnd(i + 19) * 24), "#e8ff7a");
+    } else if (name === "rocks") {
+      px(0, 0, "#e7efe9", 96, 50); cloud(20 + (frame >> 3) % 50, 12, "#fff");
+      px(0, 50, "#e8dcc4", 96, 46); for (let y = 54; y < 96; y += 5) for (let x = (y >> 1) % 4; x < 96; x += 8) px(x, y, "#d8caae", 4, 1);   // raked sand
+      const rock = (x, y, w, h, col, sh) => { px(x + 1, y, col, w - 2, 1); px(x, y + 1, col, w, h - 2); px(x + 1, y + h - 1, sh, w - 2, 1); px(x + 2, y + 1, "#ffffff55", 2, 1); };
+      rock(6, 60, 14, 9, "#9c9a96", "#7e7c78"); rock(70, 66, 18, 11, "#b7a99a", "#978a7c"); rock(30, 80, 9, 6, "#c9c3bb", "#a9a39b"); rock(80, 52, 8, 5, "#8f9a8f", "#717c71"); rock(52, 86, 11, 7, "#d1b9a6", "#b19986");
+    } else if (name === "clouds") {
+      for (let y = 0; y < 96; y++) px(0, y, `hsl(${330 + y / 6}, 90%, ${92 - y / 12}%)`, 96, 1);
+      for (let i = 0; i < 6; i++) cloud(((i * 23 + (frame >> 2)) % 120) - 16, 8 + i * 14, "#fff");
+      px(0, 84, "#fff", 96, 12); for (let x = 0; x < 96; x += 6) px(x, 82, "#fff", 4, 2);
+    } else if (name === "snow") {
+      px(0, 0, "#d8e6f5", 96, 64); px(0, 64, "#fbfdff", 96, 32); for (let x = 0; x < 96; x += 7) px(x, 63, "#fbfdff", 4, 1);
+      px(8, 40, "#6b4a30", 3, 24); for (let i = 0; i < 4; i++) px(2 + i * 2, 26 + i * 4, "#2f6b4a", 15 - i * 4, 4);   // a little tree
+      for (let i = 0; i < 26; i++) px(Math.floor(rnd(i) * 96), (Math.floor(rnd(i + 70) * 96) + frame) % 96, "#fff");
+    }
+  }
+
   function showPet() {
     const v = $("rm-view"), x = petXP(), m = petMood();
-    const lo = petLevelAt(x.level), hi = petLevelAt(x.level + 1), pct = Math.round((x.total - lo) / (hi - lo) * 100);
-    const next = PET_UNLOCKS.find(([L]) => L > x.level);
+    const lo = petLevelAt(x.level), hi = petLevelAt(x.level + 1), pct = (x.total - lo) / (hi - lo);
+    const next = PET_UNLOCKS.find(([L]) => L > x.level), nextRoom = PET_ROOMS.find(([, , L]) => L > x.level);
+    pet.start = pet.start || {};
     const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5), k = d.toISOString().slice(0, 10);
-      const keys = Object.keys(pet.seen).sort(), prev = keys.filter((q) => q < k).pop(); return { k, label: d.toLocaleDateString("en-US", { weekday: "short" }).toLowerCase(), got: pet.seen[k] && prev ? Math.max(0, pet.seen[k] - pet.seen[prev]) : 0 }; });
-    const most = Math.max(1, ...days.map((d) => d.got)), mode = store.get("petShow", "walk");
-    const choices = things.filter((t) => t.pixel);
+      const keys = Object.keys(pet.seen).sort(), prev = keys.filter((q) => q < k).pop(), base = pet.start[k] != null ? pet.start[k] : prev ? pet.seen[prev] : null;
+      return { k, label: d.toLocaleDateString("en-US", { weekday: "short" }).toLowerCase().slice(0, 2), got: pet.seen[k] != null && base != null ? Math.max(0, pet.seen[k] - base) : 0 }; });
+    const most = Math.max(80, ...days.map((d) => d.got)), mode = store.get("petShow", "walk"), STEP = most / 8;
+    const room = PET_ROOMS.find(([k, , L]) => k === pet.room && L <= x.level) ? pet.room : "room";
+    const choices = things.filter((t) => t.pixel), off = pet.off || [];
+    const bar = [...Array(20)].map((_, i) => `<i class="${i < Math.floor(pct * 20) ? "on" : ""}"></i>`).join("");
     v.innerHTML = `<section class="g-pet">
-      <div class="g-pethome"><canvas id="rm-petcv"></canvas></div>
+      <div class="g-pethome"><canvas id="rm-petcv" width="96" height="96"></canvas></div>
       <div class="g-petside">
         <p class="g-row"><input id="rm-petname" value="${esc(pet.name)}" aria-label="its name"> <span class="rm-why">level ${x.level}</span></p>
-        <div class="g-petbar" title="${x.total} xp"><i style="width:${pct}%"></i></div>
-        <p class="rm-why">${x.total - lo} / ${hi - lo} xp to level ${x.level + 1}${next ? " · next: " + next[1] + " at level " + next[0] : ""}</p>
-        <p class="g-row g-tabs"><button type="button" data-pc="feed">feed</button><button type="button" data-pc="pet">pet</button><button type="button" data-pc="play">play</button></p>
-        <p class="rm-why">${esc(pet.name)} is ${m.food} and ${m.love}.</p>
-        <p class="g-row g-tabs"><span class="rm-why">on the other pages</span>${[["walk", "walks around"], ["sit", "sits still"], ["hide", "stays home"]].map(([k, l]) => `<button type="button" data-pshow="${k}" class="${k === mode ? "on" : ""}">${l}</button>`).join("")}</p>
-        <p class="g-row"><span class="rm-why">who it is</span> <select id="rm-petwho"><option value="">pink cow</option>${choices.map((t) => `<option value="${t.id}"${t.id === pet.thing ? " selected" : ""}>${esc(t.title)}</option>`).join("")}</select></p>
-        <p class="rm-why g-pethead">xp this week</p>
-        <div class="g-petweek">${days.map((d) => `<span title="${d.got} xp"><i style="height:${Math.round(d.got / most * 100)}%"></i><b>${d.label}</b></span>`).join("")}</div>
-        <p class="rm-why g-pethead">where the xp comes from</p>
-        <ul class="g-petparts">${x.parts.map(([l, n]) => `<li><span>${esc(l)}</span><span>${n}</span></li>`).join("")}</ul>
-        <p class="rm-why g-pethead">cute things</p>
-        <ul class="g-petparts">${PET_UNLOCKS.map(([L, l]) => `<li class="${L <= x.level ? "" : "locked"}"><span>${esc(l)}</span><span>${L <= x.level ? "✓" : "level " + L}</span></li>`).join("")}</ul>
+        <div class="g-petsq" title="${x.total} xp">${bar}</div>
+        <p class="rm-why">${x.total - lo} / ${hi - lo} xp to level ${x.level + 1}${next ? " · next: " + next[1] + " at " + next[0] : ""}</p>
+        <p class="g-row g-tabs"><button type="button" data-pc="feed">feed</button><button type="button" data-pc="pet">pet</button><button type="button" data-pc="play">play</button> <span class="rm-why">${esc(pet.name)} is ${m.food} and ${m.love}.</span></p>
+        <p class="g-row"><label class="rm-why">lives in <select id="rm-petroom">${PET_ROOMS.map(([k, l, L]) => `<option value="${k}"${k === room ? " selected" : ""}${L > x.level ? " disabled" : ""}>${l}${L > x.level ? " (level " + L + ")" : ""}</option>`).join("")}</select></label>
+          <label class="rm-why">who <select id="rm-petwho"><option value="">pink cow</option>${choices.map((t) => `<option value="${t.id}"${t.id === pet.thing ? " selected" : ""}>${esc(t.title)}</option>`).join("")}</select></label></p>
+        <p class="g-row g-tabs"><span class="rm-why">on other pages</span>${[["walk", "walks"], ["sit", "sits"], ["hide", "stays home"]].map(([k, l]) => `<button type="button" data-pshow="${k}" class="${k === mode ? "on" : ""}">${l}</button>`).join("")}</p>
+        <p class="rm-why">xp this week</p>
+        <div class="g-petweek">${days.map((d) => `<span title="${d.got} xp"><span class="col">${[...Array(8)].map((_, j) => `<i class="${d.got >= (8 - j - 0.5) * STEP ? "on" : ""}"></i>`).join("")}</span><b>${d.label}</b></span>`).join("")}</div>
+        <details class="g-petmore"><summary class="rm-why">cute things it's wearing</summary><div class="g-petwear">${PET_UNLOCKS.map(([L, l]) => L <= x.level
+          ? `<label><input type="checkbox" data-wear="${L}"${off.includes(L) ? "" : " checked"}> ${esc(l)}</label>` : `<span class="locked">${esc(l)} · level ${L}</span>`).join("")}</div></details>
+        <details class="g-petmore"><summary class="rm-why">where the xp comes from (${x.total})</summary><ul class="g-petparts">${x.parts.map(([l, n]) => `<li><span>${esc(l)}</span><span>${n}</span></li>`).join("")}</ul></details>
+        ${nextRoom ? `<p class="rm-why">next room: ${esc(nextRoom[1])} at level ${nextRoom[2]}</p>` : ""}
       </div></section>`;
-    const cv = $("rm-petcv"); let frame = 0, hop = 0;
-    const draw = () => petSprite((img) => { petDraw(cv, img, x.level, frame); cv.style.transform = hop ? `translateY(-${hop}px)` : ""; });
-    clearInterval(showPet.t); showPet.t = setInterval(() => { if (root.dataset.page !== "pet") { clearInterval(showPet.t); return; } frame++; if (hop) hop = Math.max(0, hop - 6); draw(); }, 260);
+    const cv = $("rm-petcv"), c = cv.getContext("2d"), sprite = document.createElement("canvas"); let frame = 0, hop = 0;
+    const draw = () => petSprite((img) => { c.imageSmoothingEnabled = false; petRoom(c, room, frame); petDraw(sprite, img, x.level, frame >> 1); c.drawImage(sprite, 24, 96 - PH - 4 - hop); });
+    clearInterval(showPet.t); showPet.t = setInterval(() => { if (root.dataset.page !== "pet") { clearInterval(showPet.t); return; } frame++; if (hop) hop = Math.max(0, hop - 3); draw(); }, 160);
     draw();
     v.querySelectorAll("[data-pc]").forEach((b) => b.addEventListener("click", () => {
       const k = b.dataset.pc;
-      if (k === "feed") { petCare("feed"); ["🍓", "🍰", "🥕", "🌸"].slice(0, 2).forEach((f, i) => setTimeout(() => petPop(cv, f), i * 200)); }
+      if (k === "feed") { petCare("feed"); ["🍓", "🍰"].forEach((f, i) => setTimeout(() => petPop(cv, f), i * 200)); }
       else if (k === "pet") { petCare("pet"); for (let i = 0; i < 3; i++) setTimeout(() => petPop(cv, "♥"), i * 150); }
-      else { petCare("pet"); hop = 30; petPop(cv, "♪"); }
-      setTimeout(showPet, 700);
+      else { petCare("pet"); hop = 14; petPop(cv, "♪"); }
+      setTimeout(showPet, 900);
     }));
     v.querySelectorAll("[data-pshow]").forEach((b) => b.addEventListener("click", () => { store.set("petShow", b.dataset.pshow); showPet(); }));
+    v.querySelectorAll("[data-wear]").forEach((b) => b.addEventListener("change", () => { const L = +b.dataset.wear; pet.off = (pet.off || []).filter((q) => q !== L); if (!b.checked) pet.off.push(L); savePet(); if (walker) walker.level = x.level; }));
+    $("rm-petroom").addEventListener("change", (e) => { pet.room = e.target.value; savePet(); showPet(); });
     $("rm-petname").addEventListener("change", (e) => { pet.name = e.target.value.trim() || "cow"; savePet(); });
     $("rm-petwho").addEventListener("change", (e) => { pet.thing = e.target.value; savePet(); showPet(); });
   }
