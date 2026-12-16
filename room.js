@@ -4862,9 +4862,11 @@
         <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select>
         <button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-spng" title="${sh.story ? "1080 × 1920" : "1080 × 1440"}, the size Instagram uses">download</button>
+        <button type="button" id="rm-pboth" title="two files: one with your collection things as photos, one as pixels">download both</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-slayers">
+        <span class="g-tabs"><span class="rm-why">collection as</span><button type="button" data-pall="photo" class="${(sh.show || "photo") === "photo" ? "on" : ""}">photo</button><button type="button" data-pall="pixel" class="${sh.show === "pixel" ? "on" : ""}">pixel</button></span>
         <label class="rm-why">background <input type="color" id="rm-pbg" value="${esc(sh.bg || "#ffffff")}"></label>
         <span class="rm-why">layers</span>
         <label><input type="checkbox" id="rm-spics"${sh.pics !== false ? " checked" : ""}> pictures</label>
@@ -4948,7 +4950,7 @@
     const add = async (it, at) => {
       const ar = await ratioOf(await postItemSrc(it)), w = it.kind === "thing" ? 360 : 540, h = Math.round(w / ar);
       const cx = at ? at[0] : POST_W / 2, cy = at ? at[1] : POST_H / 2;
-      const full = { id: uid(), show: "photo", ...it, w, h, x: snapTo(cx - w / 2), y: snapTo(cy - h / 2) };
+      const full = { id: uid(), show: sh.show || "photo", ...it, w, h, x: snapTo(cx - w / 2), y: snapTo(cy - h / 2) };
       sh.items.push(full); sel = full; touch(); drawAll();
     };
 
@@ -5050,6 +5052,25 @@
     $("rm-sdrawon").addEventListener("change", (e) => { sh.drawOn = e.target.checked; touch(); drawAll(); });
     $("rm-psnap").addEventListener("change", (e) => { sh.snap = e.target.checked; touch(); });
     sheetsToolbar(sh);
+    // every collection thing on it as photos, or all as pixels (and new ones come in that way)
+    $("rm-view").querySelectorAll("[data-pall]").forEach((b) => b.addEventListener("click", () => {
+      sh.show = b.dataset.pall;
+      sh.items.forEach((it) => { if (it.kind === "thing" && it.show !== sh.show) { it.show = sh.show; const el = els.get(it.id); if (el) { el.remove(); els.delete(it.id); } } });
+      $("rm-view").querySelectorAll("[data-pall]").forEach((x) => x.classList.toggle("on", x === b));
+      touch(); drawAll();
+    }));
+    $("rm-pboth").addEventListener("click", async (e) => {
+      e.target.textContent = "making…";
+      const base = (sh.name || "post").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-");
+      for (const how of ["photo", "pixel"]) {
+        const copy = { ...sh, items: sh.items.map((it) => (it.kind === "thing" ? { ...it, show: how } : it)) };
+        const cv = await postPicture(copy, 1), b = await canvasBlob(cv);
+        if (!b) { $("rm-scount").textContent = "one of the pictures is from a site that won't let it be saved into a download. take it off and try again."; break; }
+        const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = base + "-" + how + ".png"; a.click();
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      e.target.textContent = "download both";
+    });
     $("rm-spng").addEventListener("click", async (e) => {
       e.target.textContent = "making…";
       const cv = await postPicture(sh, 1);
