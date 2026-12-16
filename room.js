@@ -1510,6 +1510,69 @@
   }
 
   const toHex = (r, g, b) => "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+  // a color you picked off a picture goes into the color bank too (once per color)
+  function bankColor(hex, where) {
+    hex = String(hex).toLowerCase();
+    if (colors.some((c) => String(c.hex).toLowerCase() === hex)) return;
+    colors.push({ id: uid(), hex, side: "picked", from: { title: "picked on the " + where + " page" }, t: today() });
+    saveAll();
+  }
+  // the color picker's magnifier: follows the mouse (or your finger) over a picture and shows the
+  // little square of colors under it, the one in the middle being the one you'd take. Click / lift to take it.
+  // Stays on so you can take several; press "pick color" again or Esc to stop.
+  function pickLoupe(box, getImg, isOn, stop, take) {
+    let lp = null, cache = null, cacheFor = null, last = null;
+    const N = 9, C = 12;
+    const grid = () => {
+      const img = getImg(); if (!img || !img.naturalWidth) return null;
+      if (cacheFor !== img.src) {
+        cacheFor = img.src; cache = null;
+        try { const cv = document.createElement("canvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+          const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0); c.getImageData(0, 0, 1, 1); cache = c;
+        } catch (e) { cache = false; }
+      }
+      return cache;
+    };
+    const hide = () => { if (lp) lp.hidden = true; last = null; };
+    const show = (e) => {
+      const img = getImg(), c = grid(); if (!img || !c) { hide(); return; }
+      const r = img.getBoundingClientRect();
+      const x = Math.floor((e.clientX - r.left) / r.width * img.naturalWidth), y = Math.floor((e.clientY - r.top) / r.height * img.naturalHeight);
+      if (x < 0 || y < 0 || x >= img.naturalWidth || y >= img.naturalHeight) { hide(); return; }
+      if (!lp) {
+        lp = document.createElement("div"); lp.className = "g-loupe";
+        lp.innerHTML = `<canvas width="${N * C}" height="${N * C}"></canvas><span><i></i><b></b></span>`;
+        document.body.appendChild(lp);
+      }
+      lp.hidden = false;
+      const d = c.getImageData(x - 4, y - 4, N, N).data, g = lp.querySelector("canvas").getContext("2d");
+      g.clearRect(0, 0, N * C, N * C);
+      for (let i = 0; i < N * N; i++) { const k = i * 4; if (d[k + 3] < 20) continue; g.fillStyle = `rgb(${d[k]},${d[k + 1]},${d[k + 2]})`; g.fillRect((i % N) * C, Math.floor(i / N) * C, C, C); }
+      g.strokeStyle = "#000"; g.lineWidth = 2; g.strokeRect(4 * C, 4 * C, C, C); g.strokeStyle = "#fff"; g.lineWidth = 1; g.strokeRect(4 * C - 2, 4 * C - 2, C + 4, C + 4);
+      const m = 40 * 4, a = d[m + 3];
+      last = a > 100 ? toHex(d[m], d[m + 1], d[m + 2]) : null;
+      lp.querySelector("i").style.background = last || "transparent"; lp.querySelector("b").textContent = last || "see-through";
+      const touch = e.pointerType === "touch", W = N * C + 8;
+      let lx = e.clientX + (touch ? -W / 2 : 20), ly = e.clientY + (touch ? -W - 70 : 20);
+      lx = Math.max(4, Math.min(innerWidth - W - 4, lx)); if (ly < 4) ly = e.clientY + 30; if (ly + W + 30 > innerHeight) ly = e.clientY - W - 40;
+      lp.style.left = lx + "px"; lp.style.top = ly + "px";
+    };
+    let down = false;
+    box.addEventListener("pointermove", (e) => { if (isOn()) { if (e.pointerType !== "touch" || down) show(e); } else hide(); });
+    box.addEventListener("pointerleave", () => { if (!down) hide(); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && isOn()) { stop(); hide(); } });
+    return {
+      down(e) {     // returns true when the picker handled it
+        if (!isOn()) return false;
+        if (grid() === false) { take(null); return true; }
+        down = true; box.setPointerCapture(e.pointerId); show(e);
+        const up = (ev) => { down = false; box.removeEventListener("pointerup", up); show(ev); if (last) take(last); if (ev.pointerType === "touch") hide(); };
+        box.addEventListener("pointerup", up);
+        return true;
+      },
+      hide,
+    };
+  }
   function hexToHsl(hex) {
     const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
     const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
@@ -5692,22 +5755,16 @@
     };
     v.querySelectorAll("[data-xref]").forEach((b) => b.addEventListener("click", () => refTab(b.dataset.xref)));
     // look around: scroll or pinch to zoom, drag to move
+    const xStop = () => { refDrop = false; $("rm-xrefdrop").classList.remove("on"); refBox.style.cursor = ""; };
+    const xLoupe = pickLoupe(refBox, () => pxRefImg, () => refDrop, xStop, (hex) => {
+      if (!hex) { $("rm-xrefdrop").textContent = "can't read this one"; xStop(); return; }
+      setColor(hex); bankColor(hex, "pixel art");
+    });
     refBox.addEventListener("wheel", (e) => { if (!pxRefImg) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
     const pts = new Map(); let pinch = null, drag = null;
     refBox.addEventListener("pointerdown", (e) => {
       if (!pxRefImg) return;
-      if (refDrop) {     // take the color under your finger / mouse
-        if (pxRefImg.dataset.noread) { $("rm-xrefdrop").textContent = "can't read this one"; return; }
-        const r = pxRefImg.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * pxRefImg.naturalWidth), y = Math.floor((e.clientY - r.top) / r.height * pxRefImg.naturalHeight);
-        try {
-          const cv = document.createElement("canvas"); cv.width = cv.height = 1;
-          const c = cv.getContext("2d"); c.drawImage(pxRefImg, x, y, 1, 1, 0, 0, 1, 1);
-          const d = c.getImageData(0, 0, 1, 1).data;
-          if (d[3] > 100) setColor(toHex(d[0], d[1], d[2]));
-        } catch (err) { $("rm-xrefdrop").textContent = "can't read this one"; }
-        refDrop = false; $("rm-xrefdrop").classList.remove("on"); refBox.style.cursor = "";
-        return;
-      }
+      if (xLoupe.down(e)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); refBox.setPointerCapture(e.pointerId);
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; drag = null; }
       else drag = { x: e.clientX, y: e.clientY, ox, oy };
@@ -5721,7 +5778,7 @@
     const rup = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
     refBox.addEventListener("pointerup", rup); refBox.addEventListener("pointercancel", rup);
     v.querySelectorAll("[data-xz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.xz; if (!d) fit(); else zoomAt(d > 0 ? 1.5 : 1 / 1.5); }));
-    $("rm-xrefdrop").addEventListener("click", (e) => { refDrop = !refDrop; e.target.textContent = "pick color"; e.target.classList.toggle("on", refDrop); refBox.style.cursor = refDrop ? "copy" : ""; });
+    $("rm-xrefdrop").addEventListener("click", (e) => { refDrop = !refDrop; e.target.textContent = "pick color"; e.target.classList.toggle("on", refDrop); refBox.style.cursor = refDrop ? "crosshair" : ""; if (!refDrop) xLoupe.hide(); });
     $("rm-xtrace").addEventListener("change", (e) => { pxState.trace = e.target.checked; savePx(); drawBoard(); });
     $("rm-xtraceA").addEventListener("input", (e) => { pxState.traceA = +e.target.value / 100; savePx(); drawBoard(); });
 
@@ -5875,7 +5932,7 @@
     v.querySelectorAll(".g-tools [data-c]:not(.g-gworkpal [data-c])").forEach((b) => b.addEventListener("click", () => useColor(b.dataset.c)));
     $("rm-gworkpal").addEventListener("click", (e) => { const b = e.target.closest("[data-c]"); if (b) useColor(b.dataset.c); });
     if ($("rm-gmore")) $("rm-gmore").addEventListener("change", (e) => { gridState.pal = e.target.value; savePieces(); showGrids(); });
-    $("rm-gcustom").addEventListener("change", (e) => useColor(e.target.value));
+    $("rm-gcustom").addEventListener("change", (e) => { useColor(e.target.value); bankColor(e.target.value, "grids"); });
     // the canvas size and how many squares: the colors you already put in stay where they are
     const resize = () => {
       const num = (id, d) => Math.max(1, Math.min(200, parseFloat($(id).value) || d));
@@ -5977,22 +6034,16 @@
       }
     };
     v.querySelectorAll("[data-gref]").forEach((b) => b.addEventListener("click", () => refTab(b.dataset.gref)));
+    const gStop = () => { refDrop = false; $("rm-grefdrop").classList.remove("on"); refBox.style.cursor = ""; };
+    const gLoupe = pickLoupe(refBox, () => refImg, () => refDrop, gStop, (hex) => {
+      if (!hex) { $("rm-grefdrop").textContent = "can't read this one"; gStop(); return; }
+      useColor(hex); $("rm-gcustom").value = gridState.color; bankColor(hex, "grids");
+    });
     refBox.addEventListener("wheel", (e) => { if (!refImg) return; e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
     const pts = new Map(); let pinch = null, drag = null;
     refBox.addEventListener("pointerdown", (e) => {
       if (!refImg) return;
-      if (refDrop) {
-        if (refImg.dataset.noread) { $("rm-grefdrop").textContent = "can't read this one"; return; }
-        const r = refImg.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * refImg.naturalWidth), y = Math.floor((e.clientY - r.top) / r.height * refImg.naturalHeight);
-        try {
-          const cv = document.createElement("canvas"); cv.width = cv.height = 1;
-          const c = cv.getContext("2d"); c.drawImage(refImg, x, y, 1, 1, 0, 0, 1, 1);
-          const d = c.getImageData(0, 0, 1, 1).data;
-          if (d[3] > 100) { useColor(toHex(d[0], d[1], d[2])); $("rm-gcustom").value = gridState.color; }
-        } catch (err) { $("rm-grefdrop").textContent = "can't read this one"; }
-        refDrop = false; $("rm-grefdrop").classList.remove("on"); refBox.style.cursor = "";
-        return;
-      }
+      if (gLoupe.down(e)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); refBox.setPointerCapture(e.pointerId);
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; drag = null; }
       else drag = { x: e.clientX, y: e.clientY, ox, oy };
@@ -6006,7 +6057,7 @@
     const rup = (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
     refBox.addEventListener("pointerup", rup); refBox.addEventListener("pointercancel", rup);
     v.querySelectorAll("[data-gz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.gz; if (!d) fit(); else zoomAt(d > 0 ? 1.5 : 1 / 1.5); }));
-    $("rm-grefdrop").addEventListener("click", (e) => { refDrop = !refDrop; e.target.textContent = "pick color"; e.target.classList.toggle("on", refDrop); refBox.style.cursor = refDrop ? "copy" : ""; });
+    $("rm-grefdrop").addEventListener("click", (e) => { refDrop = !refDrop; e.target.textContent = "pick color"; e.target.classList.toggle("on", refDrop); refBox.style.cursor = refDrop ? "crosshair" : ""; if (!refDrop) gLoupe.hide(); });
     $("rm-grefoff").addEventListener("click", () => { gridState.ref = null; savePieces(); refImg = null; refBox.hidden = true; $("rm-grefctl").hidden = true; refBox.innerHTML = ""; });
     if (gridState.ref && gridState.ref.kind === "link") showRef(gridState.ref.src);
     else if (gridState.ref && gridState.ref.kind === "thing") { const t = things.find((x) => x.id === gridState.ref.id); if (t) cutUrl(t).then((u) => { if (u) showRef(u); }); }
