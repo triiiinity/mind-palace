@@ -4866,6 +4866,7 @@
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-slayers">
+        <label class="rm-why">squares across <select id="rm-pacross">${[2, 3, 4, 5, 6, 8].map((n) => `<option${n === (sh.across || 4) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <span class="g-tabs"><span class="rm-why">collection as</span><button type="button" data-pall="photo" class="${(sh.show || "photo") === "photo" ? "on" : ""}">photo</button><button type="button" data-pall="pixel" class="${sh.show === "pixel" ? "on" : ""}">pixel</button></span>
         <label class="rm-why">background <input type="color" id="rm-pbg" value="${esc(sh.bg || "#ffffff")}"></label>
         <span class="rm-why">layers</span>
@@ -4949,6 +4950,15 @@
     const ratioOf = (s) => new Promise((ok) => { if (!s) return ok(1); const m = new Image(); m.referrerPolicy = "no-referrer"; m.onload = () => ok(m.naturalWidth / m.naturalHeight || 1); m.onerror = () => ok(1); m.src = s; });
     const add = async (it, at) => {
       const ar = await ratioOf(await postItemSrc(it)), w = it.kind === "thing" ? 360 : 540, h = Math.round(w / ar);
+      if (!at && it.kind === "thing") {      // clicked, not dragged: the next empty square, in order
+        const n = sh.across || 4, cell = POST_W / n, rows = Math.floor(POST_H / cell), used = new Set(sh.items.map((x) => x.slot).filter((x) => x != null));
+        let slot = 0; while (used.has(slot) && slot < n * rows) slot++;
+        if (slot < n * rows) {
+          const k = Math.min(cell / (ar >= 1 ? 1 : 1 / ar), cell), ww = Math.round(ar >= 1 ? k : k * ar), hh = Math.round(ar >= 1 ? k / ar : k);
+          const full = { id: uid(), show: sh.show || "photo", ...it, slot, w: ww, h: hh, x: Math.round((slot % n) * cell + (cell - ww) / 2), y: Math.round(Math.floor(slot / n) * cell + (cell - hh) / 2) };
+          sh.items.push(full); sel = full; touch(); drawAll(); return;
+        }
+      }
       const cx = at ? at[0] : POST_W / 2, cy = at ? at[1] : POST_H / 2;
       const full = { id: uid(), show: sh.show || "photo", ...it, w, h, x: snapTo(cx - w / 2), y: snapTo(cy - h / 2) };
       sh.items.push(full); sel = full; touch(); drawAll();
@@ -4993,7 +5003,7 @@
     });
     post.addEventListener("pointermove", (e) => {
       if (!act) return;
-      const dx = (e.clientX - act.x) / S, dy = (e.clientY - act.y) / S, it = act.it; act.moved = true;
+      const dx = (e.clientX - act.x) / S, dy = (e.clientY - act.y) / S, it = act.it; act.moved = true; if (Math.abs(dx) + Math.abs(dy) > 4) it.slot = null;
       if (act.size) { it.w = Math.max(45, snapTo(act.iw + dx)); it.h = Math.max(10, Math.round(it.w * act.ih / act.iw)); }
       else { it.x = snapTo(act.ix + dx); it.y = snapTo(act.iy + dy); }
       drawItem(it);
@@ -5052,6 +5062,16 @@
     $("rm-sdrawon").addEventListener("change", (e) => { sh.drawOn = e.target.checked; touch(); drawAll(); });
     $("rm-psnap").addEventListener("change", (e) => { sh.snap = e.target.checked; touch(); });
     sheetsToolbar(sh);
+    // clicking collection things fills the squares in order; change how many squares go across (the ones already placed are redone to fit)
+    $("rm-pacross").addEventListener("change", (e) => {
+      sh.across = +e.target.value; const n = sh.across, cell = POST_W / n, rows = Math.floor(POST_H / cell);
+      sh.items.filter((x) => x.slot != null).sort((a, b) => a.slot - b.slot).forEach((x, i) => {
+        if (i >= n * rows) { x.slot = null; return; }
+        x.slot = i; const ar = x.w / x.h, k = cell, ww = Math.round(ar >= 1 ? k : k * ar), hh = Math.round(ar >= 1 ? k / ar : k);
+        x.w = ww; x.h = hh; x.x = Math.round((i % n) * cell + (cell - ww) / 2); x.y = Math.round(Math.floor(i / n) * cell + (cell - hh) / 2);
+      });
+      touch(); drawAll();
+    });
     // every collection thing on it as photos, or all as pixels (and new ones come in that way)
     $("rm-view").querySelectorAll("[data-pall]").forEach((b) => b.addEventListener("click", () => {
       sh.show = b.dataset.pall;
