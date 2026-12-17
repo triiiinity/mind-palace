@@ -5708,15 +5708,19 @@
       if (kind === "book") {
         const r = await (await fetch("https://openlibrary.org/search.json?limit=12&fields=key,title,author_name,first_publish_year,cover_i,number_of_pages_median&q=" + encodeURIComponent(q))).json();
         (r.docs || []).forEach((d) => out.push({ title: d.title, by: (d.author_name || [])[0] || "", year: d.first_publish_year || "", cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : "", pages: d.number_of_pages_median || "", ext: "ol:" + d.key }));
-      } else {
-        const ent = kind === "movie" ? "media=movie&entity=movie" : "media=music&entity=album";
-        const r = await (await fetch(`https://itunes.apple.com/search?limit=12&${ent}&term=` + encodeURIComponent(q))).json();
-        (r.results || []).forEach((d) => out.push({ title: kind === "movie" ? d.trackName : d.collectionName, by: kind === "movie" ? d.artistName : d.artistName, year: String(d.releaseDate || "").slice(0, 4), cover: big(d.artworkUrl100), ext: "it:" + (d.trackId || d.collectionId) }));
+        if (/modern library|penguin|vintage|translat/i.test(q)) try {      // a particular edition: look for that edition's own cover
+          const r2 = await (await fetch("https://openlibrary.org/search.json?limit=6&fields=title,author_name,editions,editions.title,editions.cover_i,editions.number_of_pages,editions.publisher&q=" + encodeURIComponent(q.replace(/modern library|penguin classics|penguin|vintage/ig, "")) + "&publisher=" + encodeURIComponent((q.match(/modern library|penguin|vintage/i) || [""])[0]))).json();
+          (r2.docs || []).forEach((d) => ((d.editions || {}).docs || []).forEach((e) => { if (e.cover_i) out.unshift({ title: e.title, by: (d.author_name || [])[0] || "", year: "", cover: `https://covers.openlibrary.org/b/id/${e.cover_i}-L.jpg`, pages: e.number_of_pages || "", ext: "ole:" + e.cover_i }); }));
+        } catch (e) {}
+      } else if (kind === "music") {
+        const r = await (await fetch("https://itunes.apple.com/search?limit=12&media=music&entity=album&term=" + encodeURIComponent(q))).json();
+        (r.results || []).forEach((d) => out.push({ title: String(d.collectionName || "").replace(/ - (Single|EP)$/, ""), by: d.artistName, year: String(d.releaseDate || "").slice(0, 4), cover: big(d.artworkUrl100), ext: "it:" + d.collectionId }));
+      } else {        // movies: Wikipedia has the posters
+        const r = await (await fetch("https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query&generator=search&gsrlimit=10&prop=pageimages&piprop=thumbnail&pithumbsize=500&pilicense=any&gsrsearch=" + encodeURIComponent(q + " film"))).json();
+        Object.values((r.query || {}).pages || {}).sort((a, b) => a.index - b.index)
+          .filter((p) => p.thumbnail && (/film\)|\(\d{4}/.test(p.title) || /\/wikipedia\/en\//.test(p.thumbnail.source)))
+          .forEach((p) => out.push({ title: p.title.replace(/ \((\d{4} )?(American |British )?film\)$/, ""), by: "", year: (p.title.match(/\((\d{4})/) || [])[1] || "", cover: p.thumbnail.source.split("?")[0], ext: "wp:" + p.pageid }));
       }
-    } catch (e) {}
-    if (kind === "movie" && out.length < 3) try {     // Wikipedia has posters for most films
-      const r = await (await fetch("https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query&generator=search&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=500&gsrsearch=" + encodeURIComponent(q + " film"))).json();
-      Object.values((r.query || {}).pages || {}).sort((a, b) => a.index - b.index).forEach((p) => out.push({ title: p.title.replace(/ \(.*film\)$/, ""), by: "", year: (p.title.match(/\((\d{4})/) || [])[1] || "", cover: p.thumbnail ? p.thumbnail.source : "", ext: "wp:" + p.pageid }));
     } catch (e) {}
     return out;
   }
