@@ -5906,26 +5906,17 @@
     };
     // the count: what you've done, all time. Tap one to go there.
     const letters = sheets.filter((s) => s.format !== "post"), posts = sheets.filter((s) => s.format === "post");
-    const doneMedia = (k) => media.filter((m) => m.kind === k && (m.status || "done") === "done").length;
     const tally = [
-      [pieces.filter((p) => (p.cells || []).length && p.cells.every(Boolean)).length, "grids done", "grids"],
-      [things.length, "collection items", "collection"],
-      [letters.filter((s) => (s.cells || []).length && s.cells.every(Boolean)).length, "8 by 11s full", "sheet"],
-      [posts.filter((s) => !s.story).length, "posts made", "sheet"],
-      [posts.filter((s) => s.story).length, "stories made", "sheet"],
-      [pixels.length, "pixel art", "pixel"],
-      [collection.length, "pictures saved", "bin"],
-      [colors.length, "colors", "bank"],
-      [palettes.length, "palettes", "bank"],
-      [doneMedia("book"), "books", "media"],
-      [doneMedia("movie"), "movies", "media"],
-      [doneMedia("knicks"), "knicks games", "media"],
-      [lists.reduce((n, l) => n + (l.items || []).filter((i) => i.done).length, 0), "list items done", "bin"],
+      [pieces.filter((p) => (p.cells || []).length && p.cells.every(Boolean)).length, "grids done"],
+      [letters.filter((s) => (s.cells || []).length && s.cells.every(Boolean)).length, "8 by 11s full"],
+      [things.length, "collection items"],
+      [posts.filter((s) => !s.story).length, "posts made"],
+      [posts.filter((s) => s.story).length, "stories made"],
+      [colors.length, "colors"],
     ];
     v.innerHTML = `
-      <div class="g-tally">${tally.map(([n, label, go]) => `<a href="#${go}" class="${n ? "" : "zero"}"><b>${n}</b><span>${esc(label)}</span></a>`).join("")}</div>
       <div class="g-row g-tabs g-fkinds"><button type="button" data-fk="">everything</button>${kinds.map((k) => `<button type="button" data-fk="${esc(k)}">${esc(k)}</button>`).join("")}</div>
-      <div class="g-fcols"><div><div class="g-feed" id="rm-feed"></div>
+      <div class="g-fcols"><div><div class="g-row g-tally">${tally.map(([n, label]) => `<span><b>${n}</b> ${esc(label)}</span>`).join("")}</div><div class="g-feed" id="rm-feed"></div>
       <div class="g-row"><button type="button" id="rm-fmore">more</button></div></div>
       <aside class="g-fsaved" id="rm-fsaved"></aside></div>`;
     // on the right: just the pictures you've saved (saved grids and pictures, posts and stories), newest on top
