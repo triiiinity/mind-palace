@@ -869,3 +869,4 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-stars button.on{color:#e2a400}
 .g-filebtn{cursor:pointer;text-decoration:underline}
 @media (max-width:700px){.g-medwall{grid-template-columns:repeat(3,1fr);gap:8px}.g-medtop .g-medcov{width:90px}}
+.g-medcount b{font-size:18px;margin-right:2px}

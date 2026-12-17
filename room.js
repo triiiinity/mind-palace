@@ -30,7 +30,8 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const plain = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  const today = () => new Date().toISOString().slice(0, 10);
+  const localDay = (d) => { const x = new Date(d); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  const today = () => localDay(Date.now());     // your own day, not London's (it used to flip at 7pm in New York)
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
@@ -5654,7 +5655,7 @@
     const lo = petLevelAt(x.level), hi = petLevelAt(x.level + 1), pct = (x.total - lo) / (hi - lo);
     const next = PET_UNLOCKS.find(([L]) => L > x.level), nextRoom = PET_ROOMS.find(([, , L]) => L > x.level);
     pet.start = pet.start || {};
-    const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5), k = d.toISOString().slice(0, 10);
+    const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5), k = localDay(d);
       const keys = Object.keys(pet.seen).sort(), prev = keys.filter((q) => q < k).pop(), base = pet.start[k] != null ? pet.start[k] : prev ? pet.seen[prev] : null;
       return { k, label: d.toLocaleDateString("en-US", { weekday: "short" }).toLowerCase().slice(0, 2), got: pet.seen[k] != null && base != null ? Math.max(0, pet.seen[k] - base) : 0 }; });
     const most = Math.max(80, ...days.map((d) => d.got)), mode = store.get("petShow", "walk"), STEP = most / 8;
@@ -5770,7 +5771,7 @@
           <p class="g-row g-stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}" class="${(m.stars || 0) >= n ? "on" : ""}">★</button>`).join("")}</p>
         </div></div>
         ${m.kind === "book" ? `<p class="g-row"><label class="rm-why">on page <input id="rm-mdpg" type="number" min="0" value="${esc(m.page || "")}" style="width:6em"></label> <label class="rm-why">of <input id="rm-mdpgs" type="number" min="0" value="${esc(m.pages || "")}" style="width:6em"></label> ${m.pages ? `<span class="g-medbar"><i style="width:${Math.min(100, Math.round((m.page || 0) / m.pages * 100))}%"></i></span> ${Math.min(100, Math.round((m.page || 0) / m.pages * 100))}%` : ""}</p>` : ""}
-        <p class="g-row"><label class="rm-why">when <input type="date" id="rm-mddate" value="${esc(m.date || "")}"></label> <label class="rm-why">where <input id="rm-mdwhere" value="${esc(m.where || "")}" placeholder="home, a plane, mom's house"></label></p>
+        <p class="g-row"><label class="rm-why"><input type="checkbox" id="rm-mdpast"${m.past ? " checked" : ""}> from the past</label> ${m.past ? `<label class="rm-why">when <input id="rm-mdera" value="${esc(m.era || "")}" placeholder="high school, 2014, a summer"></label> <label class="rm-why">date (if you know it) <input type="date" id="rm-mddate" value="${esc(m.date || "")}"></label>` : `<label class="rm-why">when <input type="date" id="rm-mddate" value="${esc(m.date || "")}"></label>`} <label class="rm-why">where <input id="rm-mdwhere" value="${esc(m.where || "")}" placeholder="home, a plane, mom's house"></label></p>
         <p class="g-row"><span class="rm-why">with</span> ${chips("with", "rm-mdppl")} <span class="rm-why">${m.with.length ? "" : "(by myself)"}</span></p>
         <p class="g-row"><span class="rm-why">tags</span> ${chips("tags", "rm-mdtags")}</p>
         <datalist id="rm-mdppl">${people.map((g) => `<option value="${esc(g)}">`).join("")}</datalist><datalist id="rm-mdtags">${tagsAll.map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
@@ -5781,9 +5782,10 @@
         <p class="g-row">${isNew ? `<button type="button" id="rm-mdadd">add it</button>` : `<button type="button" id="rm-mddone">done</button> <button type="button" id="rm-mddel" class="rm-why">delete</button>`}</p></div>`;
       const q = (s) => pop.querySelector(s), log = (what) => { m.updated = new Date().toISOString(); m.log.push({ at: m.updated, what }); };
       const field = (sel, key, label, num) => { const el = q(sel); if (el) el.addEventListener("change", () => { const v = num ? +el.value || "" : el.value.trim(); if (v === (m[key] || "")) return; if (!isNew) log(`${label}: ${v}`); m[key] = v; if (!isNew) saveMedia(); if (key === "pages" || key === "page") setTimeout(draw, 0); }); };
-      field("#rm-mdt", "title", "title"); field("#rm-mdby", "by", "by"); field("#rm-mdyr", "year", "year"); field("#rm-mded", "edition", "edition"); field("#rm-mddate", "date", "when"); field("#rm-mdwhere", "where", "where"); field("#rm-mdnotes", "notes", "notes"); field("#rm-mdpg", "page", "on page", true); field("#rm-mdpgs", "pages", "pages", true);
+      field("#rm-mdt", "title", "title"); field("#rm-mdby", "by", "by"); field("#rm-mdyr", "year", "year"); field("#rm-mded", "edition", "edition"); field("#rm-mddate", "date", "when"); field("#rm-mdwhere", "where", "where"); field("#rm-mdnotes", "notes", "notes"); field("#rm-mdpg", "page", "on page", true); field("#rm-mdera", "era", "when"); field("#rm-mdpgs", "pages", "pages", true);
       q(".rm-x").onclick = () => { pop.remove(); showMedia(); };
-      pop.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { m.status = b.dataset.st; if (m.status === "done" && !m.date) m.date = today(); if (!isNew) { log(K[m.status]); saveMedia(); } draw(); }));
+      q("#rm-mdpast").onchange = (e) => { m.past = e.target.checked; if (m.past && m.date === today() && isNew) m.date = ""; if (!m.past && !m.date) m.date = today(); if (!isNew) { log(m.past ? "moved to the past" : "moved to now"); saveMedia(); } setTimeout(draw, 0); };
+      pop.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { m.status = b.dataset.st; if (m.status === "done" && !m.date && !m.past) m.date = today(); if (!isNew) { log(K[m.status]); saveMedia(); } draw(); }));
       pop.querySelectorAll("[data-star]").forEach((b) => (b.onclick = () => { const n = +b.dataset.star; m.stars = m.stars === n ? 0 : n; if (!isNew) saveMedia(); draw(); }));
       pop.querySelectorAll("[data-chips]").forEach((box) => {
         const key = box.dataset.chips, inp = box.querySelector("input");
@@ -5810,29 +5812,33 @@
     const v = $("rm-view"), kind = mediaView.kind, K = MEDIA_KINDS[kind] || null;
     const year = String(new Date().getFullYear());
     const mine = media.filter((m) => kind === "all" || m.kind === kind);
+    const when = (m) => (m.past ? (m.date || "0000") : m.date || String(m.added || "").slice(0, 10));
     const shown = mine.filter((m) => !mediaView.status || (m.status || "done") === mediaView.status)
-      .sort((a, b) => String(b.date || b.added || "").localeCompare(String(a.date || a.added || "")));
+      .sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0) || String(when(b)).localeCompare(String(when(a))) || String(b.added || "").localeCompare(String(a.added || "")));
     const now = media.filter((m) => m.status === "now" && (kind === "all" || m.kind === kind));
-    const count = (k) => media.filter((m) => m.kind === k && (m.status || "done") === "done" && String(m.date || "").startsWith(year)).length;
+    const count = (k) => media.filter((m) => m.kind === k && !m.past && (m.status || "done") === "done" && String(m.date || "").startsWith(year)).length, logged = (k) => media.filter((m) => (!k || m.kind === k) && m.status !== "want").length;
     const lf = store.get("lastfm", {});
     v.innerHTML = `<section class="g-media">
       <div class="g-row g-tabs">${[["book", "books"], ["movie", "movies"], ["music", "music"], ["all", "everything"]].map(([k, l]) => `<button type="button" data-mk="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}
-        <span class="rm-why">in ${year}: ${count("book")} books · ${count("movie")} movies · ${count("music")} albums</span></div>
+        <span class="g-medcount"><b>${logged()}</b> logged · ${logged("book")} books · ${logged("movie")} movies · ${logged("music")} albums</span>
+        <span class="rm-why">this year: ${count("book")} · ${count("movie")} · ${count("music")}</span></div>
+      <div class="g-row g-tabs"><span class="rm-why">logging</span><button type="button" data-mpast="0" class="${mediaView.past ? "" : "on"}">now</button><button type="button" data-mpast="1" class="${mediaView.past ? "on" : ""}">from the past</button>${mediaView.past ? `<span class="rm-why">new ones won't get today's date</span>` : ""}</div>
       ${K ? `<div class="g-row g-medadd"><input id="rm-mq" placeholder="add a ${K.one}: type its name" autocomplete="off"> <button type="button" id="rm-mhand" class="rm-why">add by hand</button></div><div class="g-medfind" id="rm-mres"></div>` : ""}
       ${now.length ? `<div class="g-mednow">${now.map((m) => `<div class="g-mednowi"><button type="button" data-med="${m.id}" class="g-medcov ${m.kind}">${m.cover ? `<img src="${esc(m.cover)}" referrerpolicy="no-referrer" alt="">` : `<span>${esc(m.title)}</span>`}</button><div><b>${esc(m.title)}</b><div class="rm-why">${esc(m.by || "")}${m.edition ? " · " + esc(m.edition) : ""}</div>
         ${m.kind === "book" ? `<div class="g-row"><span class="rm-why">page</span> <input type="number" data-pg="${m.id}" value="${esc(m.page || "")}" style="width:5em"> <span class="rm-why">of ${m.pages || "?"}</span> ${m.pages ? `<span class="g-medbar"><i style="width:${Math.min(100, Math.round((m.page || 0) / m.pages * 100))}%"></i></span>` : ""}</div>` : ""}</div></div>`).join("")}</div>` : ""}
       <div class="g-row g-tabs"><button type="button" data-ms="" class="${mediaView.status ? "" : "on"}">all</button>${K ? [["done", K.done], ["now", K.now], ["want", K.want]].map(([k, l]) => `<button type="button" data-ms="${k}" class="${mediaView.status === k ? "on" : ""}">${l}</button>`).join("") : ""}<span class="rm-why">${shown.length}</span>
         ${kind === "music" ? `<span class="rm-why">last.fm</span> <input id="rm-lfu" placeholder="your last.fm name" value="${esc(lf.user || "")}" size="12"> <input id="rm-lfk" placeholder="api key" value="${esc(lf.key || "")}" size="12"> <button type="button" id="rm-lfsync">sync</button> <span class="rm-why" id="rm-lfst"></span>` : ""}</div>
       <div class="g-medwall ${kind}">${shown.map((m) => `<button type="button" data-med="${m.id}" class="g-medcov ${m.kind}">${m.cover ? `<img src="${esc(m.cover)}" referrerpolicy="no-referrer" alt="" loading="lazy">` : `<span>${esc(m.title)}</span>`}
-        <div class="g-medhover"><b>${esc(m.title)}</b>${m.by ? `<div>${esc(m.by)}</div>` : ""}<div>${esc(MEDIA_KINDS[m.kind][m.status || "done"])}${m.date ? " · " + esc(m.date) : ""}${m.plays ? " · " + m.plays + " plays" : ""}</div>
+        <div class="g-medhover"><b>${esc(m.title)}</b>${m.by ? `<div>${esc(m.by)}</div>` : ""}<div>${esc(MEDIA_KINDS[m.kind][m.status || "done"])}${m.past ? " · " + esc(m.era || "a while ago") : ""}${m.date ? " · " + esc(m.date) : ""}${m.plays ? " · " + m.plays + " plays" : ""}</div>
         ${m.stars ? `<div>${"★".repeat(m.stars)}</div>` : ""}<div>${m.with && m.with.length ? "with " + esc(m.with.join(", ")) : m.kind === "music" ? "" : "by myself"}${m.where ? " · " + esc(m.where) : ""}</div>${(m.tags || []).length ? `<div>${m.tags.map((g) => "#" + esc(g)).join(" ")}</div>` : ""}</div></button>`).join("")}</div>
       ${shown.length ? "" : `<p class="rm-why">nothing here yet.</p>`}</section>`;
     v.querySelectorAll("[data-mk]").forEach((b) => b.addEventListener("click", () => { mediaView.kind = b.dataset.mk; mediaView.status = ""; store.set("mediaView", mediaView); showMedia(); }));
+    v.querySelectorAll("[data-mpast]").forEach((b) => b.addEventListener("click", () => { mediaView.past = b.dataset.mpast === "1"; store.set("mediaView", mediaView); showMedia(); }));
     v.querySelectorAll("[data-ms]").forEach((b) => b.addEventListener("click", () => { mediaView.status = b.dataset.ms; store.set("mediaView", mediaView); showMedia(); }));
     v.querySelectorAll("[data-med]").forEach((b) => b.addEventListener("click", () => mediaEdit(media.find((m) => m.id === b.dataset.med), false)));
     v.querySelectorAll("[data-pg]").forEach((inp) => inp.addEventListener("change", () => { const m = media.find((x) => x.id === inp.dataset.pg); m.page = +inp.value || ""; m.updated = new Date().toISOString(); (m.log = m.log || []).push({ at: m.updated, what: "on page " + m.page }); if (m.pages && m.page >= m.pages) { m.status = "done"; m.date = today(); m.log.push({ at: m.updated, what: "finished" }); } saveMedia(); setTimeout(showMedia, 0); }));
     if (K) {
-      const blank = (r) => ({ id: uid(), kind, status: "done", date: today(), with: [], tags: [], log: [], ...r });
+      const blank = (r) => ({ id: uid(), kind, status: "done", date: mediaView.past ? "" : today(), past: !!mediaView.past, era: "", with: [], tags: [], log: [], ...r });
       $("rm-mhand").onclick = () => mediaEdit(blank({ title: $("rm-mq").value.trim() }), true);
       let tm = 0; $("rm-mq").addEventListener("input", (e) => { clearTimeout(tm); const q = e.target.value.trim(); if (q.length < 2) { $("rm-mres").innerHTML = ""; return; }
         tm = setTimeout(async () => { const box = $("rm-mres"); box.textContent = "looking…"; const res = await mediaSearch(kind, q); if ($("rm-mq").value.trim() !== q) return;
