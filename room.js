@@ -5505,7 +5505,7 @@
     add("list items written", lists.reduce((n, l) => n + (l.items || []).length, 0) * 2);
     add("goal days done", goals.reduce((n, g) => n + Object.keys(g.days || {}).length, 0) * 8);
     add("fitness days done", ((fit && fit.habits) || []).reduce((n, h) => n + Object.keys(h.days || {}).length, 0) * 8);
-    add("colors in the bank", colors.length * 2);
+    add("colors", colors.length * 2);
     add("palettes", palettes.length * 10);
     add("books in the library", books.length * 15);
     add("books, movies and music logged", media.filter((m) => m.status !== "want").length * 10 + media.filter((m) => m.kind === "book").reduce((n, m) => n + Math.floor((+m.page || 0) / 25), 0));
@@ -5904,7 +5904,26 @@
           return `<img src="${esc(t.pixel)}" alt="" style="left:${x / PAPER_W * 100}%;top:${y / PAPER_H * 100}%;width:${100 / PAPER_W}%;height:${100 / PAPER_H}%">`; }).join("");
       });
     };
+    // the count: what you've done, all time. Tap one to go there.
+    const letters = sheets.filter((s) => s.format !== "post"), posts = sheets.filter((s) => s.format === "post");
+    const doneMedia = (k) => media.filter((m) => m.kind === k && (m.status || "done") === "done").length;
+    const tally = [
+      [pieces.filter((p) => (p.cells || []).length && p.cells.every(Boolean)).length, "grids done", "grids"],
+      [things.length, "collection items", "collection"],
+      [letters.filter((s) => (s.cells || []).length && s.cells.every(Boolean)).length, "8 by 11s full", "sheet"],
+      [posts.filter((s) => !s.story).length, "posts made", "sheet"],
+      [posts.filter((s) => s.story).length, "stories made", "sheet"],
+      [pixels.length, "pixel art", "pixel"],
+      [collection.length, "pictures saved", "bin"],
+      [colors.length, "colors", "bank"],
+      [palettes.length, "palettes", "bank"],
+      [doneMedia("book"), "books", "media"],
+      [doneMedia("movie"), "movies", "media"],
+      [doneMedia("knicks"), "knicks games", "media"],
+      [lists.reduce((n, l) => n + (l.items || []).filter((i) => i.done).length, 0), "list items done", "bin"],
+    ];
     v.innerHTML = `
+      <div class="g-tally">${tally.map(([n, label, go]) => `<a href="#${go}" class="${n ? "" : "zero"}"><b>${n}</b><span>${esc(label)}</span></a>`).join("")}</div>
       <div class="g-row g-tabs g-fkinds"><button type="button" data-fk="">everything</button>${kinds.map((k) => `<button type="button" data-fk="${esc(k)}">${esc(k)}</button>`).join("")}</div>
       <div class="g-fcols"><div><div class="g-feed" id="rm-feed"></div>
       <div class="g-row"><button type="button" id="rm-fmore">more</button></div></div>
