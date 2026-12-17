@@ -6,7 +6,7 @@
 
 /* the name across the top of the page: the plus platform, just a + for now.
    (click it to go to the home page) */
-const SITE_NAME = "+ studio blog project";
+const SITE_NAME = "333";
 
 /* where your own work comes from: your portfolio site. The strip of 2026
    work across the top reads that site's works.js + images, so it stays up
