@@ -839,3 +839,33 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-galgrid button:hover img{border-color:#000}
 .g-galgrid span{display:block;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:700px){.g-galgrid{grid-template-columns:repeat(3,1fr);gap:6px}}
+/* media: books, movies, music */
+.g-media .g-tabs{flex-wrap:wrap}
+.g-medadd input#rm-mq{width:calc(var(--g)*14)}
+.g-medfind{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.g-medfind button{background:none;border:0;padding:0;cursor:pointer;width:96px;text-align:left}
+.g-medfind .g-medcov{width:96px}
+.g-medfind i{display:block;font-style:normal;font-size:11px;line-height:14px;margin-top:3px}
+.g-medcov{position:relative;display:block;background:#fff;border:1px solid #ddd;padding:0;cursor:pointer;aspect-ratio:2/3;overflow:hidden}
+.g-medcov.music{aspect-ratio:1}
+.g-medcov img{width:100%;height:100%;object-fit:cover;display:block}
+.g-medcov>span{display:flex;align-items:center;justify-content:center;height:100%;padding:6px;font-size:12px;text-align:center}
+.g-medwall{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;margin-top:8px}
+.g-medwall.music{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.g-medhover{position:absolute;inset:0;background:rgba(255,255,255,.93);padding:6px;font-size:11px;line-height:15px;text-align:left;opacity:0;transition:opacity .15s;overflow:hidden}
+.g-medcov:hover .g-medhover,.g-medcov:focus .g-medhover{opacity:1}
+.g-medhover b{display:block;font-size:12px;margin-bottom:2px}
+.g-mednow{display:flex;flex-wrap:wrap;gap:16px;margin:10px 0}
+.g-mednowi{display:flex;gap:10px;align-items:flex-start;max-width:420px}
+.g-mednowi .g-medcov{width:70px;flex:none}
+.g-medbar{display:inline-block;width:120px;height:8px;border:1px solid #000;vertical-align:middle}
+.g-medbar i{display:block;height:100%;background:#f0a6c4}
+.g-medbox{width:min(640px,94vw)}
+.g-medtop{display:flex;gap:14px}
+.g-medtop .g-medcov{width:120px;flex:none;cursor:default}
+.g-medtitle{font-size:18px;width:100%;box-sizing:border-box}
+.g-medbox textarea{width:100%;box-sizing:border-box;font:inherit}
+.g-stars button{border:0;background:none;font-size:18px;color:#ccc;padding:0 2px;cursor:pointer}
+.g-stars button.on{color:#e2a400}
+.g-filebtn{cursor:pointer;text-decoration:underline}
+@media (max-width:700px){.g-medwall{grid-template-columns:repeat(3,1fr);gap:8px}.g-medtop .g-medcov{width:90px}}

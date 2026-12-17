@@ -34,7 +34,7 @@
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
-  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets", "pet"]);
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
@@ -286,7 +286,7 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
@@ -349,7 +349,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet, media: showMedia })[page]();
     drawTrail(page);
     closeMachine();
     petWalker();
@@ -5498,6 +5498,7 @@
     add("colors in the bank", colors.length * 2);
     add("palettes", palettes.length * 10);
     add("books in the library", books.length * 15);
+    add("books, movies and music logged", media.filter((m) => m.status !== "want").length * 10 + media.filter((m) => m.kind === "book").reduce((n, m) => n + Math.floor((+m.page || 0) / 25), 0));
     add("taking care of it", Object.values(pet.care || {}).reduce((n, d) => n + d, 0));
     const total = parts.reduce((n, p) => n + p[1], 0);
     let level = 1; while (petLevelAt(level + 1) <= total) level++;
@@ -5686,6 +5687,153 @@
     $("rm-petroom").addEventListener("change", (e) => { pet.room = e.target.value; savePet(); showPet(); });
     $("rm-petname").addEventListener("change", (e) => { pet.name = e.target.value.trim() || "cow"; savePet(); });
     $("rm-petwho").addEventListener("change", (e) => { pet.thing = e.target.value; savePet(); showPet(); });
+  }
+
+  /* ============================================================
+     MEDIA: books, movies and music, one archive. Like Goodreads + Letterboxd,
+     but yours: who you were with, where, when, tags, pages read, a few stars.
+     Covers come from Open Library (books) and Apple's iTunes search (movies, music),
+     or Wikipedia, or a link / photo you add. Music can come in from Last.fm.
+     ============================================================ */
+  let media = store.get("media", []);
+  let mediaView = store.get("mediaView", { kind: "book", status: "" });
+  const saveMedia = () => { store.set("media", media); cloudSoon(); };
+  const MEDIA_KINDS = { book: { one: "book", many: "books", done: "read", now: "reading", want: "want to read" },
+    movie: { one: "movie", many: "movies", done: "watched", now: "watching", want: "want to watch" },
+    music: { one: "album", many: "music", done: "listened", now: "on repeat", want: "want to hear" } };
+  const big = (u) => String(u || "").replace(/\/\d+x\d+(bb)?\.(jpg|png)$/, "/600x600bb.$2");
+  async function mediaSearch(kind, q) {
+    const out = [];
+    try {
+      if (kind === "book") {
+        const r = await (await fetch("https://openlibrary.org/search.json?limit=12&fields=key,title,author_name,first_publish_year,cover_i,number_of_pages_median&q=" + encodeURIComponent(q))).json();
+        (r.docs || []).forEach((d) => out.push({ title: d.title, by: (d.author_name || [])[0] || "", year: d.first_publish_year || "", cover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : "", pages: d.number_of_pages_median || "", ext: "ol:" + d.key }));
+      } else {
+        const ent = kind === "movie" ? "media=movie&entity=movie" : "media=music&entity=album";
+        const r = await (await fetch(`https://itunes.apple.com/search?limit=12&${ent}&term=` + encodeURIComponent(q))).json();
+        (r.results || []).forEach((d) => out.push({ title: kind === "movie" ? d.trackName : d.collectionName, by: kind === "movie" ? d.artistName : d.artistName, year: String(d.releaseDate || "").slice(0, 4), cover: big(d.artworkUrl100), ext: "it:" + (d.trackId || d.collectionId) }));
+      }
+    } catch (e) {}
+    if (kind === "movie" && out.length < 3) try {     // Wikipedia has posters for most films
+      const r = await (await fetch("https://en.wikipedia.org/w/api.php?origin=*&format=json&action=query&generator=search&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=500&gsrsearch=" + encodeURIComponent(q + " film"))).json();
+      Object.values((r.query || {}).pages || {}).sort((a, b) => a.index - b.index).forEach((p) => out.push({ title: p.title.replace(/ \(.*film\)$/, ""), by: "", year: (p.title.match(/\((\d{4})/) || [])[1] || "", cover: p.thumbnail ? p.thumbnail.source : "", ext: "wp:" + p.pageid }));
+    } catch (e) {}
+    return out;
+  }
+  // Last.fm: what you listened to, grouped into albums per day
+  async function lastfmSync(st) {
+    const lf = store.get("lastfm", {}); if (!lf.user || !lf.key) return "add your last.fm name and api key first";
+    let added = 0, pageN = 1, pages = 1; const from = lf.since || Math.floor(Date.now() / 1000) - 30 * 86400;
+    const byKey = new Map(media.filter((m) => m.lf).map((m) => [m.lf, m]));
+    while (pageN <= pages && pageN <= 10) {
+      st(`syncing… page ${pageN}`);
+      const r = await (await fetch(`https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&format=json&limit=200&extended=0&user=${encodeURIComponent(lf.user)}&api_key=${encodeURIComponent(lf.key)}&from=${from}&page=${pageN}`)).json();
+      if (r.error) return "last.fm said: " + r.message;
+      const rt = r.recenttracks || {}; pages = +((rt["@attr"] || {}).totalPages || 1);
+      for (const t of [].concat(rt.track || [])) {
+        if (!t.date) continue;            // playing right now
+        const day = new Date(+t.date.uts * 1000).toISOString().slice(0, 10), artist = (t.artist || {})["#text"] || "", album = (t.album || {})["#text"] || t.name;
+        const key = (artist + "|" + album + "|" + day).toLowerCase();
+        let m = byKey.get(key);
+        if (!m) { m = { id: uid(), kind: "music", title: album, by: artist, status: "listened", date: day, plays: 0, tags: ["last.fm"], with: [], lf: key, cover: ((t.image || [])[3] || {})["#text"] || "", added: new Date().toISOString(), log: [] }; media.push(m); byKey.set(key, m); added++; }
+        m.plays = (m.plays || 0) + 1; m.updated = new Date().toISOString();
+      }
+      pageN++;
+    }
+    lf.since = Math.floor(Date.now() / 1000); store.set("lastfm", lf); saveMedia();
+    return `added ${added} album days from last.fm`;
+  }
+  function mediaEdit(m, isNew) {
+    const K = MEDIA_KINDS[m.kind], pop = document.createElement("div"); pop.className = "g-savepop";
+    const people = [...new Set(media.flatMap((x) => x.with || []))].sort(), tagsAll = [...new Set(media.flatMap((x) => x.tags || []))].sort();
+    m.with = m.with || []; m.tags = m.tags || []; m.log = m.log || [];
+    const chips = (key, listId) => `<span class="g-tchips" data-chips="${key}">${m[key].map((g) => `<button type="button" class="g-chip" data-un="${esc(g)}">${esc(g)} ×</button>`).join("")}<input list="${listId}" placeholder="add…" data-add="${key}"></span>`;
+    const draw = () => {
+      pop.innerHTML = `<div class="g-savebox g-medbox"><button type="button" class="rm-x" aria-label="close">×</button>
+        <div class="g-medtop"><div class="g-medcov ${m.kind}">${m.cover ? `<img src="${esc(m.cover)}" referrerpolicy="no-referrer" alt="">` : `<span>${esc(m.title || "")}</span>`}</div>
+        <div>
+          <input id="rm-mdt" value="${esc(m.title || "")}" placeholder="title" class="g-medtitle">
+          <p class="g-row"><input id="rm-mdby" value="${esc(m.by || "")}" placeholder="${m.kind === "book" ? "author" : m.kind === "movie" ? "director" : "artist"}"> <input id="rm-mdyr" value="${esc(m.year || "")}" placeholder="year" size="5"></p>
+          ${m.kind === "book" ? `<p class="g-row"><input id="rm-mded" value="${esc(m.edition || "")}" placeholder="edition / translation (e.g. modern library)"></p>` : ""}
+          <p class="g-row g-tabs">${[["done", K.done], ["now", K.now], ["want", K.want]].map(([k, l]) => `<button type="button" data-st="${k}" class="${(m.status || "done") === k ? "on" : ""}">${l}</button>`).join("")}</p>
+          <p class="g-row g-stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}" class="${(m.stars || 0) >= n ? "on" : ""}">★</button>`).join("")}</p>
+        </div></div>
+        ${m.kind === "book" ? `<p class="g-row"><label class="rm-why">on page <input id="rm-mdpg" type="number" min="0" value="${esc(m.page || "")}" style="width:6em"></label> <label class="rm-why">of <input id="rm-mdpgs" type="number" min="0" value="${esc(m.pages || "")}" style="width:6em"></label> ${m.pages ? `<span class="g-medbar"><i style="width:${Math.min(100, Math.round((m.page || 0) / m.pages * 100))}%"></i></span> ${Math.min(100, Math.round((m.page || 0) / m.pages * 100))}%` : ""}</p>` : ""}
+        <p class="g-row"><label class="rm-why">when <input type="date" id="rm-mddate" value="${esc(m.date || "")}"></label> <label class="rm-why">where <input id="rm-mdwhere" value="${esc(m.where || "")}" placeholder="home, a plane, mom's house"></label></p>
+        <p class="g-row"><span class="rm-why">with</span> ${chips("with", "rm-mdppl")} <span class="rm-why">${m.with.length ? "" : "(by myself)"}</span></p>
+        <p class="g-row"><span class="rm-why">tags</span> ${chips("tags", "rm-mdtags")}</p>
+        <datalist id="rm-mdppl">${people.map((g) => `<option value="${esc(g)}">`).join("")}</datalist><datalist id="rm-mdtags">${tagsAll.map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
+        <textarea id="rm-mdnotes" rows="3" placeholder="notes, a line you loved, what it made you think of">${esc(m.notes || "")}</textarea>
+        <p class="g-row"><label class="rm-why">cover <input id="rm-mdcov" value="${esc(String(m.cover || "").startsWith("data:") ? "" : m.cover || "")}" placeholder="paste a picture link"></label> <label class="g-filebtn">upload a photo<input type="file" accept="image/*" id="rm-mdcovf" hidden></label> <button type="button" id="rm-mdfind">find covers</button></p>
+        <div class="g-medfind" id="rm-mdfound"></div>
+        ${m.log.length ? `<details><summary class="rm-why">history (${m.log.length})</summary>${m.log.slice().reverse().map((l) => `<div class="rm-why">${esc(l.at.slice(0, 10))} · ${esc(l.what)}</div>`).join("")}</details>` : ""}
+        <p class="g-row">${isNew ? `<button type="button" id="rm-mdadd">add it</button>` : `<button type="button" id="rm-mddone">done</button> <button type="button" id="rm-mddel" class="rm-why">delete</button>`}</p></div>`;
+      const q = (s) => pop.querySelector(s), log = (what) => { m.updated = new Date().toISOString(); m.log.push({ at: m.updated, what }); };
+      const field = (sel, key, label, num) => { const el = q(sel); if (el) el.addEventListener("change", () => { const v = num ? +el.value || "" : el.value.trim(); if (v === (m[key] || "")) return; if (!isNew) log(`${label}: ${v}`); m[key] = v; if (!isNew) saveMedia(); if (key === "pages" || key === "page") setTimeout(draw, 0); }); };
+      field("#rm-mdt", "title", "title"); field("#rm-mdby", "by", "by"); field("#rm-mdyr", "year", "year"); field("#rm-mded", "edition", "edition"); field("#rm-mddate", "date", "when"); field("#rm-mdwhere", "where", "where"); field("#rm-mdnotes", "notes", "notes"); field("#rm-mdpg", "page", "on page", true); field("#rm-mdpgs", "pages", "pages", true);
+      q(".rm-x").onclick = () => { pop.remove(); showMedia(); };
+      pop.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { m.status = b.dataset.st; if (m.status === "done" && !m.date) m.date = today(); if (!isNew) { log(K[m.status]); saveMedia(); } draw(); }));
+      pop.querySelectorAll("[data-star]").forEach((b) => (b.onclick = () => { const n = +b.dataset.star; m.stars = m.stars === n ? 0 : n; if (!isNew) saveMedia(); draw(); }));
+      pop.querySelectorAll("[data-chips]").forEach((box) => {
+        const key = box.dataset.chips, inp = box.querySelector("input");
+        box.querySelectorAll("[data-un]").forEach((b) => (b.onclick = () => { m[key] = m[key].filter((g) => g !== b.dataset.un); if (!isNew) saveMedia(); draw(); }));
+        let busy = false;
+        const add = () => { if (busy) return; busy = true; const v = inp.value.trim().toLowerCase(); if (v && !m[key].includes(v)) { m[key].push(v); if (!isNew) saveMedia(); } setTimeout(() => { draw(); const n = pop.querySelector(`[data-add="${key}"]`); if (n) n.focus(); }, 0); };
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } }); inp.addEventListener("change", add);
+      });
+      q("#rm-mdcov").addEventListener("change", (e) => { m.cover = e.target.value.trim(); if (!isNew) saveMedia(); draw(); });
+      q("#rm-mdcovf").addEventListener("change", async (e) => { const f = e.target.files[0]; if (!f) return; const k = await wallKeep(f); if (!k) return; m.cover = share.code ? fileUrl(k.file) : await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); }); if (!isNew) saveMedia(); draw(); });
+      q("#rm-mdfind").onclick = async () => {
+        const box = q("#rm-mdfound"); box.textContent = "looking…";
+        const res = await mediaSearch(m.kind, [m.title, m.by, m.edition].filter(Boolean).join(" "));
+        box.innerHTML = res.filter((r) => r.cover).map((r, i) => `<button type="button" data-pick="${i}" title="${esc(r.title)}"><img src="${esc(r.cover)}" referrerpolicy="no-referrer" alt=""></button>`).join("") || "no covers found: paste a link or upload a photo";
+        box.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { m.cover = res.filter((r) => r.cover)[+b.dataset.pick].cover; if (!isNew) saveMedia(); draw(); }));
+      };
+      if (isNew) q("#rm-mdadd").onclick = () => { if (!m.title) return; m.added = new Date().toISOString(); m.log.push({ at: m.added, what: "logged" + (m.with.length ? " · with " + m.with.join(", ") : "") }); media.push(m); saveMedia(); pop.remove(); showMedia(); };
+      else { q("#rm-mddone").onclick = () => { pop.remove(); showMedia(); }; const del = q("#rm-mddel"); del.onclick = () => { if (!confirmTwice(del, "delete?")) return; media = media.filter((x) => x !== m); saveMedia(); pop.remove(); showMedia(); }; }
+    };
+    pop.addEventListener("click", (e) => { if (e.target === pop) { pop.remove(); showMedia(); } });
+    document.body.appendChild(pop); draw();
+  }
+  function showMedia() {
+    const v = $("rm-view"), kind = mediaView.kind, K = MEDIA_KINDS[kind] || null;
+    const year = String(new Date().getFullYear());
+    const mine = media.filter((m) => kind === "all" || m.kind === kind);
+    const shown = mine.filter((m) => !mediaView.status || (m.status || "done") === mediaView.status)
+      .sort((a, b) => String(b.date || b.added || "").localeCompare(String(a.date || a.added || "")));
+    const now = media.filter((m) => m.status === "now" && (kind === "all" || m.kind === kind));
+    const count = (k) => media.filter((m) => m.kind === k && (m.status || "done") === "done" && String(m.date || "").startsWith(year)).length;
+    const lf = store.get("lastfm", {});
+    v.innerHTML = `<section class="g-media">
+      <div class="g-row g-tabs">${[["book", "books"], ["movie", "movies"], ["music", "music"], ["all", "everything"]].map(([k, l]) => `<button type="button" data-mk="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}
+        <span class="rm-why">in ${year}: ${count("book")} books · ${count("movie")} movies · ${count("music")} albums</span></div>
+      ${K ? `<div class="g-row g-medadd"><input id="rm-mq" placeholder="add a ${K.one}: type its name" autocomplete="off"> <button type="button" id="rm-mhand" class="rm-why">add by hand</button></div><div class="g-medfind" id="rm-mres"></div>` : ""}
+      ${now.length ? `<div class="g-mednow">${now.map((m) => `<div class="g-mednowi"><button type="button" data-med="${m.id}" class="g-medcov ${m.kind}">${m.cover ? `<img src="${esc(m.cover)}" referrerpolicy="no-referrer" alt="">` : `<span>${esc(m.title)}</span>`}</button><div><b>${esc(m.title)}</b><div class="rm-why">${esc(m.by || "")}${m.edition ? " · " + esc(m.edition) : ""}</div>
+        ${m.kind === "book" ? `<div class="g-row"><span class="rm-why">page</span> <input type="number" data-pg="${m.id}" value="${esc(m.page || "")}" style="width:5em"> <span class="rm-why">of ${m.pages || "?"}</span> ${m.pages ? `<span class="g-medbar"><i style="width:${Math.min(100, Math.round((m.page || 0) / m.pages * 100))}%"></i></span>` : ""}</div>` : ""}</div></div>`).join("")}</div>` : ""}
+      <div class="g-row g-tabs"><button type="button" data-ms="" class="${mediaView.status ? "" : "on"}">all</button>${K ? [["done", K.done], ["now", K.now], ["want", K.want]].map(([k, l]) => `<button type="button" data-ms="${k}" class="${mediaView.status === k ? "on" : ""}">${l}</button>`).join("") : ""}<span class="rm-why">${shown.length}</span>
+        ${kind === "music" ? `<span class="rm-why">last.fm</span> <input id="rm-lfu" placeholder="your last.fm name" value="${esc(lf.user || "")}" size="12"> <input id="rm-lfk" placeholder="api key" value="${esc(lf.key || "")}" size="12"> <button type="button" id="rm-lfsync">sync</button> <span class="rm-why" id="rm-lfst"></span>` : ""}</div>
+      <div class="g-medwall ${kind}">${shown.map((m) => `<button type="button" data-med="${m.id}" class="g-medcov ${m.kind}">${m.cover ? `<img src="${esc(m.cover)}" referrerpolicy="no-referrer" alt="" loading="lazy">` : `<span>${esc(m.title)}</span>`}
+        <div class="g-medhover"><b>${esc(m.title)}</b>${m.by ? `<div>${esc(m.by)}</div>` : ""}<div>${esc(MEDIA_KINDS[m.kind][m.status || "done"])}${m.date ? " · " + esc(m.date) : ""}${m.plays ? " · " + m.plays + " plays" : ""}</div>
+        ${m.stars ? `<div>${"★".repeat(m.stars)}</div>` : ""}<div>${m.with && m.with.length ? "with " + esc(m.with.join(", ")) : m.kind === "music" ? "" : "by myself"}${m.where ? " · " + esc(m.where) : ""}</div>${(m.tags || []).length ? `<div>${m.tags.map((g) => "#" + esc(g)).join(" ")}</div>` : ""}</div></button>`).join("")}</div>
+      ${shown.length ? "" : `<p class="rm-why">nothing here yet.</p>`}</section>`;
+    v.querySelectorAll("[data-mk]").forEach((b) => b.addEventListener("click", () => { mediaView.kind = b.dataset.mk; mediaView.status = ""; store.set("mediaView", mediaView); showMedia(); }));
+    v.querySelectorAll("[data-ms]").forEach((b) => b.addEventListener("click", () => { mediaView.status = b.dataset.ms; store.set("mediaView", mediaView); showMedia(); }));
+    v.querySelectorAll("[data-med]").forEach((b) => b.addEventListener("click", () => mediaEdit(media.find((m) => m.id === b.dataset.med), false)));
+    v.querySelectorAll("[data-pg]").forEach((inp) => inp.addEventListener("change", () => { const m = media.find((x) => x.id === inp.dataset.pg); m.page = +inp.value || ""; m.updated = new Date().toISOString(); (m.log = m.log || []).push({ at: m.updated, what: "on page " + m.page }); if (m.pages && m.page >= m.pages) { m.status = "done"; m.date = today(); m.log.push({ at: m.updated, what: "finished" }); } saveMedia(); setTimeout(showMedia, 0); }));
+    if (K) {
+      const blank = (r) => ({ id: uid(), kind, status: "done", date: today(), with: [], tags: [], log: [], ...r });
+      $("rm-mhand").onclick = () => mediaEdit(blank({ title: $("rm-mq").value.trim() }), true);
+      let tm = 0; $("rm-mq").addEventListener("input", (e) => { clearTimeout(tm); const q = e.target.value.trim(); if (q.length < 2) { $("rm-mres").innerHTML = ""; return; }
+        tm = setTimeout(async () => { const box = $("rm-mres"); box.textContent = "looking…"; const res = await mediaSearch(kind, q); if ($("rm-mq").value.trim() !== q) return;
+          box.innerHTML = res.map((r, i) => `<button type="button" data-r="${i}" class="g-medcov ${kind}" title="${esc(r.title)} ${esc(r.by)} ${esc(r.year)}">${r.cover ? `<img src="${esc(r.cover)}" referrerpolicy="no-referrer" alt="">` : `<span>${esc(r.title)}</span>`}<i>${esc(r.title)}${r.year ? " (" + esc(r.year) + ")" : ""}<br>${esc(r.by)}</i></button>`).join("") || `<span class="rm-why">nothing found: add it by hand</span>`;
+          box.querySelectorAll("[data-r]").forEach((b) => (b.onclick = () => { const r = res[+b.dataset.r]; mediaEdit(blank({ title: r.title, by: r.by, year: r.year, cover: r.cover, pages: r.pages || "", ext: r.ext }), true); }));
+        }, 450); });
+    }
+    if (kind === "music") {
+      const keep = () => store.set("lastfm", { ...store.get("lastfm", {}), user: $("rm-lfu").value.trim(), key: $("rm-lfk").value.trim() });
+      $("rm-lfu").onchange = keep; $("rm-lfk").onchange = keep;
+      $("rm-lfsync").onclick = async () => { keep(); const st = (t) => ($("rm-lfst").textContent = t); try { st(await lastfmSync(st)); setTimeout(showMedia, 1500); } catch (e) { st("couldn't reach last.fm"); } };
+    }
   }
 
   function showFeed() {
