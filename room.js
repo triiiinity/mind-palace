@@ -5006,6 +5006,24 @@
     return u;
   }
   // a picture from your computer: made no bigger than 2000 across, kept here and online
+  // a picture put up by its link lives on someone else's site. keep our own copy online
+  // (item.keep), so if that site ever takes it down the wall shows the copy instead.
+  let wallBacking = false;
+  async function wallBackupLinks() {
+    if (wallBacking || !share.code) return;
+    wallBacking = true;
+    try {
+      for (const wl of walls) for (const it of wl.items) {
+        if (it.kind !== "link" || it.keep || it.keepFailed || !/^https?:\/\//i.test(it.src || "")) continue;
+        const id = "w" + uid().replace(/[^a-z0-9]/g, "");
+        try {
+          const r = await fetch("/api/keep/" + encodeURIComponent(share.code) + "/" + id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ u: it.src }) });
+          if (r.ok) it.keep = id; else if (r.status !== 503) it.keepFailed = 1;
+        } catch (e) { break; }   // offline: try again next time
+        if (it.keep || it.keepFailed) saveWalls();
+      }
+    } finally { wallBacking = false; }
+  }
   async function wallKeep(f) {
     let blob = f;
     try {
@@ -6240,6 +6258,7 @@
 
   function showWall() {
     noteFonts();
+    wallBackupLinks();
     const v = $("rm-view"), G = GRID_SIZE;
     if (!walls.length) { walls.push({ id: uid().replace(/[^a-z0-9]/g, ""), name: "wall 1", items: [], updated: new Date().toISOString() }); wallState.cur = walls[0].id; saveWalls(); }
     let wl = walls.find((x) => x.id === wallState.cur) || walls[walls.length - 1];
@@ -6311,6 +6330,7 @@
           if (it.kind === "file") src = await wallFileUrl(it.file);
           else if (it.kind === "thing") { const t = things.find((x) => x.id === it.thing); src = t ? (it.show === "pixel" ? t.pixel : await cutUrl(t)) : ""; inner.style.imageRendering = it.show === "pixel" ? "pixelated" : ""; }
           else if (it.kind === "pixel") { const p = pixels.find((x) => x.id === it.pixel); src = p ? pixelPicture(p) : ""; }
+          if (it.kind === "link") inner.onerror = async () => { inner.onerror = null; const u = it.keep ? await wallFileUrl(it.keep) : ""; if (u) inner.src = u; else el.classList.add("g-wgone"); };
           if (src) inner.src = src; else el.classList.add("g-wgone");
         }
         el.prepend(inner);
@@ -6394,7 +6414,7 @@
       src = src.trim(); if (!/^https?:\/\/|^data:image\//i.test(src)) return false;
       const ar = await imgRatio(src);
       if (!ar) { $("rm-wsel").innerHTML = `<span class="rm-why">that link isn't a picture that will show here. try the picture's own link (right-click it → copy image address).</span>`; return false; }
-      put({ kind: "link", src }, ar, at); return true;
+      put({ kind: "link", src }, ar, at); wallBackupLinks(); return true;
     };
     $("rm-wfile").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
     $("rm-wnote").addEventListener("click", (e) => { e.currentTarget.blur(); const it = put({ kind: "note", text: "" }); const n = els.get(it.id)?.querySelector(".g-wnote"); if (n) n.focus(); });
