@@ -6386,9 +6386,12 @@
         let inner;
         if (it.kind === "color") { el.style.background = it.hex; el.title = it.hex; inner = document.createElement("span"); inner.className = "g-wlabel"; inner.textContent = it.hex; }
         else if (it.kind === "note") {
-          inner = document.createElement("div"); inner.className = "g-wnote"; inner.contentEditable = "true"; inner.spellcheck = false; inner.textContent = it.text || "";
+          // a note is locked (drags like a picture) until you double-click it or press "edit text"
+          inner = document.createElement("div"); inner.className = "g-wnote"; inner.contentEditable = "false"; inner.spellcheck = false; inner.textContent = it.text || "";
           inner.addEventListener("input", () => { it.text = inner.innerText; touch(); });
-          inner.addEventListener("pointerdown", (e) => { if (sel === it) e.stopPropagation(); });
+          inner.addEventListener("pointerdown", (e) => { if (inner.isContentEditable) e.stopPropagation(); });
+          inner.addEventListener("blur", () => lockNote());
+          inner.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); lockNote(); } });
         } else {
           inner = new Image(); inner.alt = ""; inner.draggable = false; inner.referrerPolicy = "no-referrer";
           if (it.kind === "pixel") inner.style.imageRendering = "pixelated";
@@ -6402,9 +6405,27 @@
         el.prepend(inner);
       }
       el.style.left = it.x + "px"; el.style.top = it.y + "px"; el.style.width = it.w + "px"; el.style.height = it.h + "px";
-      el.style.zIndex = wl.items.indexOf(it) + 1;
+      el.style.zIndex = wl.items.indexOf(it) + 1 + (it.kind === "note" ? 10000 : 0);     // words always sit on top of the pictures
       if (it.kind === "note") styleNote(el, it);
       el.classList.toggle("on", sel === it);
+    };
+    // typing in a note: on while editing, locked again when you click away, press escape or "done"
+    let editing = null;
+    const editNote = (it) => {
+      const el = els.get(it.id), n = el && el.querySelector(".g-wnote"); if (!n) return;
+      if (editing && editing !== it) lockNote();
+      editing = it; if (sel !== it) sel = it;
+      n.contentEditable = "true"; el.classList.add("g-wediting"); n.focus();
+      const toEnd = () => { const r = document.createRange(); r.selectNodeContents(n); r.collapse(false); const s1 = getSelection(); s1.removeAllRanges(); s1.addRange(r); };
+      toEnd(); editNote.at = Date.now(); editNote.toEnd = toEnd;
+      drawSel();
+    };
+    const lockNote = () => {
+      if (!editing) return;
+      const el = els.get(editing.id), n = el && el.querySelector(".g-wnote");
+      editing = null;
+      if (n) { n.contentEditable = "false"; el.classList.remove("g-wediting"); if (document.activeElement === n) n.blur(); }
+      drawSel();
     };
     const drawAll = () => {
       els.forEach((el, id) => { if (!wl.items.some((i) => i.id === id)) { el.remove(); els.delete(id); } });
@@ -6417,7 +6438,7 @@
       const box = $("rm-wsel");
       if (!sel) { box.innerHTML = `<span class="rm-why">${wl.items.length ? "click something to move it, make it bigger, or take it down." : ""}</span>`; return; }
       box.innerHTML = `<button type="button" data-ws="front">to front</button><button type="button" data-ws="back">to back</button>
-        <button type="button" data-ws="copy">copy</button>${sel.kind === "thing" ? `<button type="button" data-ws="show">${sel.show === "pixel" ? "photo" : "pixels"}</button>` : ""}
+        <button type="button" data-ws="copy">copy</button>${sel.kind === "note" ? `<button type="button" data-ws="edit">${editing === sel ? "done" : "edit text"}</button>` : ""}${sel.kind === "thing" ? `<button type="button" data-ws="show">${sel.show === "pixel" ? "photo" : "pixels"}</button>` : ""}
         ${sel.kind === "file" || sel.kind === "link" ? `<button type="button" data-ws="open">open big</button>` : ""}
         ${sel.kind === "note" ? `<select data-wn="font" aria-label="font">${NOTE_FONTS.map(([k, l]) => `<option value="${k}"${(sel.font || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>
         <select data-wn="size" aria-label="text size">${NOTE_SIZES.map(([k, l]) => `<option value="${k}"${String(sel.size || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>
@@ -6442,6 +6463,7 @@
       }));
       box.querySelectorAll("[data-ws]").forEach((b) => b.addEventListener("click", async () => {
         const k = b.dataset.ws, i = wl.items.indexOf(sel);
+        if (k === "edit") { if (editing === sel) lockNote(); else editNote(sel); return; }
         if (k === "open") { const src = sel.kind === "file" ? await wallFileUrl(sel.file) : sel.src; window.open(src, "_blank", "noopener"); return; }
         remember();
         if (k === "front") { wl.items.splice(i, 1); wl.items.push(sel); }
@@ -6483,7 +6505,7 @@
       put({ kind: "link", src }, ar, at); wallBackupLinks(); return true;
     };
     $("rm-wfile").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
-    $("rm-wnote").addEventListener("click", (e) => { e.currentTarget.blur(); const it = put({ kind: "note", text: "" }); const n = els.get(it.id)?.querySelector(".g-wnote"); if (n) n.focus(); });
+    $("rm-wnote").addEventListener("click", (e) => { e.currentTarget.blur(); const it = put({ kind: "note", text: "" }); editNote(it); });
     const addSrc = $("rm-waddsrc");
     const addTab = (k) => {
       const open = v.querySelector(`[data-wadd="${k}"]`)?.classList.contains("on");
@@ -6537,13 +6559,18 @@
 
     /* ---- moving things, making them bigger, looking around ---- */
     const pts = new Map();
-    let act = null, pinch = null;
+    let act = null, pinch = null, tap = { id: "", t: 0 };
     wall.addEventListener("pointerdown", (e) => {
-      if (e.target.isContentEditable && sel && e.target.closest(".g-witem")?.dataset.id === sel.id) return;
+      if (e.target.isContentEditable && editing && e.target.closest(".g-witem")?.dataset.id === editing.id) return;
+      lockNote();
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       wall.setPointerCapture(e.pointerId);
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) }; act = null; return; }
       const el = e.target.closest(".g-witem"), it = el && wl.items.find((i) => i.id === el.dataset.id);
+      if (it && it.kind === "note" && tap.id === it.id && Date.now() - tap.t < 450) {     // double-click a note: type in it
+        tap.t = 0; pts.delete(e.pointerId); wall.releasePointerCapture(e.pointerId); act = null; e.preventDefault(); editNote(it); return;
+      }
+      if (it) tap = { id: it.id, t: Date.now() };
       if (it) {
         e.preventDefault();
         if (sel !== it) { sel = it; drawSel(); }
@@ -6573,9 +6600,11 @@
     });
     const up = (e) => {
       pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
-      if (!pts.size && act) { if (act.it) { if (act.moved) touch(); else undo.pop(); } act = null; }
+      if (!pts.size && act) { if (act.it) { if (act.moved) { touch(); tap.t = 0; } else undo.pop(); } act = null; }
     };
-    wall.addEventListener("pointerup", up); wall.addEventListener("pointercancel", up);
+    wall.addEventListener("pointerup", up);
+    // the double-click that opened a note would select a word: put the cursor at the end instead
+    wall.addEventListener("dblclick", () => { if (editing && Date.now() - (editNote.at || 0) < 600) editNote.toEnd(); }); wall.addEventListener("pointercancel", up);
     // scroll to look around; pinch on a trackpad or ⌘/ctrl + scroll to zoom
     wall.addEventListener("wheel", (e) => {
       e.preventDefault();
