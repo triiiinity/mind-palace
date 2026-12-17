@@ -5809,9 +5809,10 @@
     document.body.appendChild(pop); draw();
   }
   function showMedia() {
+    if (mediaView.kind === "music") mediaView.kind = "book";
     const v = $("rm-view"), kind = mediaView.kind, K = MEDIA_KINDS[kind] || null;
     const year = String(new Date().getFullYear());
-    const mine = media.filter((m) => kind === "all" || m.kind === kind);
+    const mine = media.filter((m) => m.kind !== "music" && (kind === "all" || m.kind === kind));
     const when = (m) => (m.past ? (m.date || "0000") : m.date || String(m.added || "").slice(0, 10));
     const shown = mine.filter((m) => !mediaView.status || (m.status || "done") === mediaView.status)
       .sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0) || String(when(b)).localeCompare(String(when(a))) || String(b.added || "").localeCompare(String(a.added || "")));
@@ -5819,9 +5820,9 @@
     const count = (k) => media.filter((m) => m.kind === k && !m.past && (m.status || "done") === "done" && String(m.date || "").startsWith(year)).length, logged = (k) => media.filter((m) => (!k || m.kind === k) && m.status !== "want").length;
     const lf = store.get("lastfm", {});
     v.innerHTML = `<section class="g-media">
-      <div class="g-row g-tabs">${[["book", "books"], ["movie", "movies"], ["music", "music"], ["all", "everything"]].map(([k, l]) => `<button type="button" data-mk="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}
-        <span class="g-medcount"><b>${logged()}</b> logged · ${logged("book")} books · ${logged("movie")} movies · ${logged("music")} albums</span>
-        <span class="rm-why">this year: ${count("book")} · ${count("movie")} · ${count("music")}</span></div>
+      <div class="g-row g-tabs">${[["book", "books"], ["movie", "movies"], ["all", "everything"]].map(([k, l]) => `<button type="button" data-mk="${k}" class="${k === kind ? "on" : ""}">${l}</button>`).join("")}
+        <span class="g-medcount"><b>${logged()}</b> logged · ${logged("book")} books · ${logged("movie")} movies</span>
+        <span class="rm-why">this year: ${count("book")} books · ${count("movie")} movies</span></div>
       <div class="g-row g-tabs"><span class="rm-why">logging</span><button type="button" data-mpast="0" class="${mediaView.past ? "" : "on"}">now</button><button type="button" data-mpast="1" class="${mediaView.past ? "on" : ""}">from the past</button>${mediaView.past ? `<span class="rm-why">new ones won't get today's date</span>` : ""}</div>
       ${K ? `<div class="g-row g-medadd"><input id="rm-mq" placeholder="add a ${K.one}: type its name" autocomplete="off"> <button type="button" id="rm-mhand" class="rm-why">add by hand</button></div><div class="g-medfind" id="rm-mres"></div>` : ""}
       ${now.length ? `<div class="g-mednow">${now.map((m) => `<div class="g-mednowi"><button type="button" data-med="${m.id}" class="g-medcov ${m.kind}">${m.cover ? `<img src="${esc(m.cover)}" referrerpolicy="no-referrer" alt="">` : `<span>${esc(m.title)}</span>`}</button><div><b>${esc(m.title)}</b><div class="rm-why">${esc(m.by || "")}${m.edition ? " · " + esc(m.edition) : ""}</div>

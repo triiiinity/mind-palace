@@ -22,7 +22,7 @@ const MENU = [
   ["home", "home", "home"],
   ["recent", "recent", "clock"],
   ["pet", "pet", "paw"],
-  ["media", "books, movies, music", "media"],
+  ["media", "books & movies", "media"],
   ["collection", "collection", "rock"],
   ["sheet", "8 by 11", "sheet"],
   ["fitness", "fitness", "walk"],
