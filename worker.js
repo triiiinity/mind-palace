@@ -126,7 +126,7 @@ async function publicCloud(request, env, code) {
   let d; try { d = JSON.parse(text); } catch (e) { return json({ error: "not a cloud" }, 400); }
   const list = (a, n, ok) => (Array.isArray(a) ? a : []).filter((x) => typeof x === "string" && ok(x)).slice(-n);
   const pic = (u) => !/\/api\//.test(u) && /^(data:image\/|https?:\/\/|[a-z0-9._\/-]+$)/i.test(u);
-  const clean = { pictures: list(d.pictures, 60, pic), grids: list(d.grids, 30, pic), colors: list(d.colors, 50, (h) => /^#[0-9a-f]{3,8}$/i.test(h)), collection: list(d.collection, 80, pic) };
+  const clean = { pictures: list(d.pictures, 60, pic), grids: list(d.grids, 30, pic), colors: list(d.colors, 50, (h) => /^#[0-9a-f]{3,8}$/i.test(h)), collection: list(d.collection, 80, pic), art: list(d.art, 30, pic) };
   if (!owner) await env.KV.put("public:owner", code);
   await env.KV.put("public:cloud", JSON.stringify(clean));
   return json({ saved: true });

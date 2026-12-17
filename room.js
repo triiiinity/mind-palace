@@ -2187,6 +2187,7 @@
     const list1 = (a) => Array.isArray(a) ? a.filter((x) => typeof x === "string") : [];
     const items = pub ? [     // a visitor: your published copy (no words)
       ...shuffle(list1(pub.pictures)).slice(0, 18).map((src) => ({ t: "pic", src })),
+      ...shuffle(list1(pub.art)).slice(0, 8).map((src) => ({ t: "pic", src })),
       ...shuffle(list1(pub.grids)).slice(0, 8).map((src) => ({ t: "pic", src })),
       ...shuffle(list1(pub.colors)).slice(0, 14).map((hex) => ({ t: "color", hex })),
       ...shuffle(list1(pub.collection)).slice(0, 24).map((src) => ({ t: "thing", src }))
@@ -2199,7 +2200,9 @@
       ...(on.includes("pictures") ? [
         ...shuffle(collection.filter((w) => w.thumb && w.kind !== "grid")).slice(0, 18 * more).map((w) => ({ t: "pic", src: w.thumb })),
         ...share.posts.filter((p) => p.img).slice(0, 6).map((p) => ({ t: "pic", src: p.img })),
-        ...shuffle(sheets.filter((x) => x.format === "post" && x.thumb)).slice(0, 4 * more).map((x) => ({ t: "pic", src: x.thumb }))] : []),
+        ...shuffle(sheets.filter((x) => x.format === "post" && x.thumb)).slice(0, 4 * more).map((x) => ({ t: "pic", src: x.thumb })),
+        // your archive: finished artworks, cropped
+        ...(await Promise.all(shuffle(art).slice(0, 8 * more).map(async (a) => (await artUrl(a).catch(() => "")) || a.pixel))).filter(Boolean).map((src) => ({ t: "pic", src }))] : []),
       // your grids: the ones you saved as pictures, and the rest drawn small
       ...(on.includes("grids") ? shuffle([...savedGrids.map((w) => w.thumb),
         ...pieces.filter((p) => !savedGrids.some((w) => w.id === "gr-" + p.id) && p.cells.some(Boolean)).map((p) => gridThumb(p))]).slice(0, 8 * more).map((src) => ({ t: "pic", src })) : []),
@@ -2253,6 +2256,24 @@
     try { const r = await fetch("/api/public", { cache: "no-store" }); if (r.ok) pub = await r.json(); } catch (e) {}
     if ($("rm-cloud")) startCloud($("rm-cloud"), pub);
   }
+  // small copies of your newest archive pieces (kept on this device so they're made once)
+  async function artThumbs(n) {
+    const kept = store.get("pubArt", {}), out = {}, list = [];
+    for (const a of art.slice(-n)) {
+      let u = kept[a.id];
+      if (!u) {
+        try {
+          const b = await thingBlob(a.id, "c"); if (!b) continue;
+          const im = await blobImage(b), k = Math.min(1, 240 / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement("canvas");
+          cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+          cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); u = cv.toDataURL("image/jpeg", 0.75);
+        } catch (e) { continue; }
+      }
+      out[a.id] = u; list.push(u);
+    }
+    store.set("pubArt", out);
+    return list;
+  }
   async function publishCloud() {
     if (!share.code) return;
     try {
@@ -2264,11 +2285,12 @@
           ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => x.thumb)], 54),
         grids: last([...savedGrids.map((w) => w.thumb), ...pieces.filter((p) => !savedGrids.some((w) => w.id === "gr-" + p.id) && p.cells.some(Boolean)).map((p) => gridThumb(p))], 24),
         colors: colors.map((c) => c.hex).filter((h) => /^#[0-9a-f]{3,8}$/i.test(h)).slice(-42),
-        collection: last(things.filter((x) => x.pixel).map((x) => x.pixel), 72)
+        collection: last(things.filter((x) => x.pixel).map((x) => x.pixel), 72),
+        art: await artThumbs(24)
       };
       let text = JSON.stringify(pub);
       while (text.length > 3e6) {      // keep it small: drop the oldest of the biggest kind
-        const k = ["pictures", "grids", "collection"].sort((a, b) => JSON.stringify(pub[b]).length - JSON.stringify(pub[a]).length)[0];
+        const k = ["pictures", "grids", "collection", "art"].sort((a, b) => JSON.stringify(pub[b]).length - JSON.stringify(pub[a]).length)[0];
         pub[k].shift(); text = JSON.stringify(pub);
       }
       let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
