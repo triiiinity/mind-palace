@@ -1892,7 +1892,7 @@
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls, palettes, sheets };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet };
   }
 
   function exportAll() {
@@ -1928,6 +1928,13 @@
     if (d.sheets) { sheets = merge(sheets, d.sheets, "id"); store.set("sheets", sheets); }
     if (d.palettes) { palettes = merge(palettes, d.palettes, "id"); store.set("palettes", palettes); }
     if (d.walls) { walls = merge(walls, d.walls, "id"); store.set("walls", walls); }
+    if (Array.isArray(d.media)) { media = merge(media, d.media, "id"); store.set("media", media); }
+    if (d.pet && typeof d.pet === "object") {
+      const a = pet || {}, b = d.pet;
+      pet = { ...a, ...b, seen: { ...(a.seen || {}), ...(b.seen || {}) }, start: { ...(b.start || {}), ...(a.start || {}) }, care: { ...(a.care || {}), ...(b.care || {}) },
+        fed: Math.max(a.fed || 0, b.fed || 0), petted: Math.max(a.petted || 0, b.petted || 0) };
+      store.set("pet", pet);
+    }
     if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
@@ -5471,7 +5478,7 @@
      sick; it just gets hungry or wants attention, and it gets cuter (never bigger).
      It can walk along the bottom of every page (your choice, per device).
      ============================================================ */
-  let pet = store.get("pet", null) || { name: "cow", thing: "", fed: 0, petted: 0, care: {}, seen: {} };
+  var pet = store.get("pet", null) || { name: "cow", thing: "", fed: 0, petted: 0, care: {}, seen: {} };
   const savePet = () => { store.set("pet", pet); cloudSoon(); };
   const PET_UNLOCKS = [
     [2, "rosy cheeks"], [3, "a little bow"], [4, "a flower"], [5, "sparkles"], [6, "hearts when it walks"],
@@ -5695,7 +5702,7 @@
      Covers come from Open Library (books) and Apple's iTunes search (movies, music),
      or Wikipedia, or a link / photo you add. Music can come in from Last.fm.
      ============================================================ */
-  let media = store.get("media", []);
+  var media = store.get("media", []);
   let mediaView = store.get("mediaView", { kind: "book", status: "" });
   const saveMedia = () => { store.set("media", media); cloudSoon(); };
   const MEDIA_KINDS = { book: { one: "book", many: "books", done: "read", now: "reading", want: "want to read" },
