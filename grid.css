@@ -885,3 +885,12 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-kq input{width:3.2em}
 .g-kq td:last-child input{font-weight:700}
 .g-medcov>.g-kcard{justify-content:stretch;align-items:center;text-align:left;font-size:13px;padding:10px}
+/* recent: saved pictures on the right */
+.g-fcols{display:grid;grid-template-columns:minmax(0,calc(var(--g)*26)) minmax(calc(var(--g)*8),calc(var(--g)*14));gap:calc(var(--g)*2);align-items:start}
+.g-fsaved{position:sticky;top:var(--g);max-height:calc(100vh - var(--g)*3);overflow:auto;display:flex;flex-direction:column;gap:12px}
+.g-fsaved p{margin:0}
+.g-fsaved button{background:none;border:0;padding:0;text-align:left;cursor:pointer}
+.g-fsaved img{display:block;width:100%;height:auto;background:#fff;border:1px solid #ddd}
+.g-fsaved img.px{image-rendering:pixelated}
+.g-fsaved span{display:block;font-size:11px;color:#777;line-height:18px}
+@media (max-width:900px){.g-fcols{grid-template-columns:1fr}.g-fsaved{position:static;max-height:none;display:grid;grid-template-columns:repeat(3,1fr);order:-1}.g-fsaved p{grid-column:1/-1}}

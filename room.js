@@ -5108,6 +5108,7 @@
     }));
     $("rm-pboth").addEventListener("click", async (e) => {
       e.target.textContent = "making…";
+      sh.savedAt = new Date().toISOString(); saveSheets();
       const base = (sh.name || "post").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-");
       for (const how of ["photo", "pixel"]) {
         const copy = { ...sh, items: sh.items.map((it) => (it.kind === "thing" ? { ...it, show: how } : it)) };
@@ -5119,6 +5120,7 @@
       e.target.textContent = "download both";
     });
     $("rm-spng").addEventListener("click", async (e) => {
+      sh.savedAt = new Date().toISOString(); saveSheets();
       e.target.textContent = "making…";
       const cv = await postPicture(sh, 1);
       cv.toBlob((b) => {
@@ -5904,8 +5906,16 @@
     };
     v.innerHTML = `
       <div class="g-row g-tabs g-fkinds"><button type="button" data-fk="">everything</button>${kinds.map((k) => `<button type="button" data-fk="${esc(k)}">${esc(k)}</button>`).join("")}</div>
-      <div class="g-feed" id="rm-feed"></div>
-      <div class="g-row"><button type="button" id="rm-fmore">more</button></div>`;
+      <div class="g-fcols"><div><div class="g-feed" id="rm-feed"></div>
+      <div class="g-row"><button type="button" id="rm-fmore">more</button></div></div>
+      <aside class="g-fsaved" id="rm-fsaved"></aside></div>`;
+    // on the right: just the pictures you've saved (saved grids and pictures, posts and stories), newest on top
+    const saved = [
+      ...collection.filter((w) => w.img || w.thumb).map((w) => ({ at: w.at || w.saved || "", src: w.img || w.thumb, name: w.title || "untitled", px: w.kind === "grid", go: () => { location.hash = "#bin"; } })),
+      ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => ({ at: x.savedAt || x.updated || "", src: x.thumb, name: x.name + (x.story ? " · story" : " · post"), go: () => { sheetState.cur = x.id; saveSheets(); location.hash = "#sheet"; } })),
+    ].filter((x) => x.at).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
+    $("rm-fsaved").innerHTML = saved.length ? `<p class="rm-why">saved</p>` + saved.map((x, i) => `<button type="button" data-sv="${i}" title="${esc(x.name)}"><img src="${esc(x.src)}" alt="" class="${x.px ? "px" : ""}" loading="lazy" referrerpolicy="no-referrer"><span>${esc(x.name)}</span></button>`).join("") : "";
+    $("rm-fsaved").addEventListener("click", (e) => { const b = e.target.closest("[data-sv]"); if (b) saved[+b.dataset.sv].go(); });
     v.querySelectorAll("[data-fk]").forEach((b) => b.addEventListener("click", () => { kind = b.dataset.fk; store.set("feedKind", kind); shown = 40; draw(); }));
     $("rm-fmore").addEventListener("click", () => { shown += 40; draw(); });
     $("rm-feed").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) all[+b.dataset.i].go(); });
