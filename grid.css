@@ -725,12 +725,8 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-sswatch[hidden] { display: none; }
 
 /* ---------- recent: the feed ---------- */
-.g-tally { display: grid; grid-template-columns: repeat(auto-fill, calc(var(--g) * 3)); margin-bottom: var(--g); max-width: calc(var(--g) * 18); }
-.g-tally a { height: calc(var(--g) * 2); padding: 3px 5px; background: #fff; box-shadow: inset 1px 1px 0 var(--gl), 1px 1px 0 var(--gl); color: var(--ink); text-decoration: none; display: flex; flex-direction: column; justify-content: space-between; }
-.g-tally a:hover { background: #ececec; }
-.g-tally b { font-weight: 400; font-size: 20px; line-height: 1; }
-.g-tally span { font-size: 10px; line-height: 1.1; color: #888; }
-.g-tally a.zero b { color: #bbb; }
+.g-tally { flex-wrap: wrap; gap: 0 14px; color: #888; }
+.g-tally b { color: var(--ink); }
 .g-fkinds { flex-wrap: wrap; gap: 0 12px; margin-bottom: var(--g); }
 .g-fkinds button.on, .g-tpages button.on { text-decoration: underline; text-underline-offset: 3px; }
 .g-feed { max-width: calc(var(--g) * 26); }
