@@ -6,6 +6,9 @@
                       read with Instagram's official API
      /api/room/CODE   a room saved online under its save code
                       (GET opens it, PUT saves it)
+     /api/keep/CODE/ID  (POST {u}) fetch a picture from the internet and keep a
+                      copy of it as that room's file ID, so a studio wall
+                      picture survives the site it came from taking it down.
      /api/file/CODE/ID  a PDF in that room's library, or a picture in its blog (GET, PUT, DELETE).
                       Only someone with the save code can reach it.
 
@@ -27,6 +30,7 @@ export default {
     if (url.pathname === "/api/followers") return followers(env);
     if (url.pathname.startsWith("/api/room/")) return room(request, env, decodeURIComponent(url.pathname.slice(10)));
     if (url.pathname.startsWith("/api/file/")) return file(request, env, url.pathname.slice(10).split("/").map(decodeURIComponent));
+    if (url.pathname.startsWith("/api/keep/")) return keep(request, env, url.pathname.slice(10).split("/").map(decodeURIComponent));
     return env.ASSETS.fetch(request);           // every other address: the site's files
   },
 
@@ -111,6 +115,34 @@ async function room(request, env, code) {
 const FILE_ID = /^[a-z0-9]{6,24}$/;
 const FILE_MAX = 24 * 1024 * 1024;
 
+function fileType(data) {
+  const head = new Uint8Array(data.slice(0, 12));
+  return String.fromCharCode(...head.slice(0, 5)) === "%PDF-" ? "application/pdf"
+    : head[0] === 0xff && head[1] === 0xd8 ? "image/jpeg"
+    : head[0] === 0x89 && head[1] === 0x50 ? "image/png"
+    : String.fromCharCode(...head.slice(0, 4)) === "GIF8" ? "image/gif"
+    : String.fromCharCode(...head.slice(8, 12)) === "WEBP" ? "image/webp" : "";
+}
+
+async function keep(request, env, [code, id]) {
+  const json = (body, status) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (request.method !== "POST") return json({ error: "POST only" }, 405);
+  if (!CODE.test(code || "") || !FILE_ID.test(id || "")) return json({ error: "not a file address" }, 400);
+  if (!env.KV) return json({ error: "online saving isn't switched on" }, 503);
+  let u = "";
+  try { u = String((await request.json()).u || ""); } catch (e) {}
+  if (!/^https?:\/\//i.test(u)) return json({ error: "not a picture link" }, 400);
+  try {
+    const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (mind palace studio wall)", accept: "image/*" }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return json({ error: "the site said no (" + r.status + ")" }, 502);
+    const data = await r.arrayBuffer();
+    const type = fileType(data);
+    if (!type || type === "application/pdf" || data.byteLength > FILE_MAX) return json({ error: "not a picture" }, 415);
+    await env.KV.put("file:" + code + ":" + id, data, { metadata: { type } });
+    return json({ kept: id, type }, 200);
+  } catch (e) { return json({ error: "couldn't reach that picture" }, 502); }
+}
+
 async function file(request, env, [code, id]) {
   const json = (body, status) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-robots-tag": "noindex" } });
   if (!CODE.test(code || "") || !FILE_ID.test(id || "")) return json({ error: "not a file address" }, 400);
@@ -127,11 +159,7 @@ async function file(request, env, [code, id]) {
     const data = await request.arrayBuffer();
     if (data.byteLength > FILE_MAX) return json({ error: "too big" }, 413);
     // a PDF (the library) or a picture (the blog): check the first bytes
-    const head = new Uint8Array(data.slice(0, 12));
-    const type = String.fromCharCode(...head.slice(0, 5)) === "%PDF-" ? "application/pdf"
-      : head[0] === 0xff && head[1] === 0xd8 ? "image/jpeg"
-      : head[0] === 0x89 && head[1] === 0x50 ? "image/png"
-      : String.fromCharCode(...head.slice(8, 12)) === "WEBP" ? "image/webp" : "";
+    const type = fileType(data);
     if (!type) return json({ error: "not a PDF or a picture" }, 400);
     await env.KV.put(key, data, { metadata: { type } });
     return json({ saved: new Date().toISOString() }, 200);
