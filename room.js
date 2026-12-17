@@ -35,7 +35,7 @@
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
-  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media"]);
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
@@ -287,7 +287,7 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
@@ -350,7 +350,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet, media: showMedia })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, archive: showArchive, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet, media: showMedia })[page]();
     drawTrail(page);
     closeMachine();
     petWalker();
@@ -1893,7 +1893,7 @@
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet };
   }
 
   function exportAll() {
@@ -1936,6 +1936,8 @@
         fed: Math.max(a.fed || 0, b.fed || 0), petted: Math.max(a.petted || 0, b.petted || 0) };
       store.set("pet", pet);
     }
+    if (d.art) { art = merge(art, d.art, "id"); store.set("art", art); }
+    if (d.artSeeded) store.set("artSeeded", [...new Set(store.get("artSeeded", []).concat(d.artSeeded))]);
     if (d.thingsStarted) store.set("thingsStarted", [...new Set(store.get("thingsStarted", []).concat(d.thingsStarted))]);
     if (d.fit && (fresh || !Object.keys(fit.steps).length)) { fit = d.fit; store.set("fit", fit); }
     notes = fresh && d.notes ? d.notes : merge(notes, d.notes, "id");
@@ -4462,7 +4464,8 @@
     if (best.s) { const b = best; for (let f = 0.97; f <= 1.031; f += 0.01) tryScale(b.s * f, 1, b); }
     return best.e < 45 ? { s: best.s / ks, x: best.x / ks, y: best.y / ks } : null;     // in original pixels
   }
-  async function maskEditor(t, done) {
+  // rectSave (the archive): keep the photo as a rectangle around what's painted, instead of a square cut-out
+  async function maskEditor(t, done, rectSave) {
     const ob = await thingBlob(t.id, "o");
     if (!ob) { alert("the original photo isn't here, so the mask can't be painted for this one"); return; }
     const oim = await blobImage(ob), k = Math.min(1, 1400 / Math.max(oim.naturalWidth, oim.naturalHeight));
@@ -4490,8 +4493,9 @@
     };
     const redraw = () => { if (!raf) raf = requestAnimationFrame(draw); };
     // the starting mask: the cut-out it has now, laid back onto the photo
-    const cb = await thingBlob(t.id, "c");
-    if (cb) {
+    const cb = rectSave ? null : await thingBlob(t.id, "c");
+    if (rectSave) { const b = t.cutBox || { x: 0, y: 0, w: W / k, h: H / k }; mg.fillStyle = "#fff"; mg.fillRect(b.x * k, b.y * k, b.w * k, b.h * k); st.textContent = "pink = cropped away. paint to fix it."; }
+    else if (cb) {
       const cim = await blobImage(cb), at = t.cutBox || findCut(photo, cim);
       if (at) { const s = at.s * (t.cutBox ? k : 1), cs = cim.naturalWidth; const x = t.cutBox ? at.x * k : at.x, y = t.cutBox ? at.y * k : at.y;
         mg.drawImage(cim, x, y, cs * s, cs * s); mg.globalCompositeOperation = "source-in"; mg.fillStyle = "#fff"; mg.fillRect(0, 0, W, H); mg.globalCompositeOperation = "source-over";
@@ -4536,6 +4540,12 @@
       const d = mg.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (x1 < 0) { st.textContent = "nothing is kept yet"; return; }
+      if (rectSave) {
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1, rk = Math.min(1, 1000 / Math.max(bw, bh)), out = document.createElement("canvas");
+        out.width = Math.round(bw * rk); out.height = Math.round(bh * rk);
+        const og = out.getContext("2d"); og.imageSmoothingQuality = "high"; og.drawImage(full, x0, y0, bw, bh, 0, 0, out.width, out.height);
+        await rectSave(out, { x: x0 / k, y: y0 / k, w: bw / k, h: bh / k }); ed.remove(); done(); return;
+      }
       const side = Math.max(x1 - x0, y1 - y0) + 1, pad = Math.round(side * 0.04), S = side + pad * 2, out = document.createElement("canvas"); out.width = out.height = Math.min(S, 700);
       const sc = out.width / S, bx = x0 - pad - (side - (x1 - x0 + 1)) / 2, by = y0 - pad - (side - (y1 - y0 + 1)) / 2;
       const og = out.getContext("2d"); og.imageSmoothingQuality = "high"; og.drawImage(full, -bx * sc, -by * sc, W * sc, H * sc);
@@ -4629,6 +4639,278 @@
       things = things.filter((x) => x !== t); saveThings();
       ["c", "o"].forEach((k) => { shelfDel(thingFile(t.id, k)).catch(() => {}); if (share.code) fetch(fileUrl(thingFile(t.id, k)), { method: "DELETE" }).catch(() => {}); });
       showThings();
+    });
+  }
+
+  /* ============================================================
+     ARCHIVE: your finished artworks (made, not planned or started).
+     Like the collection, but for drawings and paintings: each one is
+     a rectangle of paper or canvas, so the photo is cropped to the
+     edge of the work, not cut out. Started with your 2025 and 2026
+     work from your portfolio site (each comes in once; delete it and
+     it stays deleted). Catalog number = the year it was made . number.
+     The cropped photos (and the originals, to redo a crop) are kept
+     in this browser, and online under your save code, like the collection.
+     ============================================================ */
+  let art = store.get("art", []);           // {id, title, year, size, medium, tags:[], where, story, acc, box:{x,y,w,h}, tol, pixel, color, src, added, log}
+  let artView = store.get("artView", { show: "photo", sort: "mine", tag: "" });
+  const saveArt = () => { store.set("art", art); store.set("artView", artView); cloudSoon(); };
+  const SEED_YEARS = ["2026", "2025"];
+  const HIDDEN_TAGS = ["spotlight", "random", "color"];     // the portfolio's behind-the-scenes tags
+  function numberArt() {
+    if (!caughtUp) return;
+    let changed = false;
+    art.filter((a) => !a.acc).sort((a, b) => String(a.year || "").localeCompare(String(b.year || "")) || String(a.added || "").localeCompare(String(b.added || ""))).forEach((a) => {
+      const y = /^\d{4}$/.test(a.year || "") ? a.year : String(a.added || today()).slice(0, 4);
+      const n = art.reduce((m, x) => Math.max(m, x.acc && x.acc.startsWith(y + ".") ? +x.acc.split(".")[1] || 0 : 0), 0);
+      a.acc = y + "." + String(n + 1).padStart(3, "0"); changed = true;
+    });
+    if (changed) saveArt();
+  }
+
+  /* THE CROP: the background is whatever plain color is around the edges (a white wall, a table).
+     Every row and column that has enough of the work in it counts; the crop is the biggest
+     block of those, so specks and shadows near the edge stay out. A picture with no plain
+     edge (already cropped) is kept whole. tol = how different from the background counts
+     as the work (higher crops in tighter). White paper on a white wall may keep some white:
+     "fix the crop" paints it exactly. */
+  function findArtBox(img, tol = 16) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = Math.min(1, 700 / Math.max(iw, ih));
+    const W = Math.max(1, Math.round(iw * k)), H = Math.max(1, Math.round(ih * k));
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d", { willReadFrequently: true }); c.drawImage(img, 0, 0, W, H);
+    const d = c.getImageData(0, 0, W, H).data, edge = [];
+    for (let x = 0; x < W; x += 2) edge.push(x, (H - 1) * W + x);
+    for (let y = 0; y < H; y += 2) edge.push(y * W, y * W + W - 1);
+    const mid = (ch) => { const v = edge.map((p) => d[p * 4 + ch]).sort((a, b) => a - b); return v[v.length >> 1]; };
+    const bg = [mid(0), mid(1), mid(2)], bgL = (bg[0] + bg[1] + bg[2]) / 3;
+    const far = (p) => { const i = p * 4, L = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      return Math.max(Math.max(Math.abs(d[i] - L - bg[0] + bgL), Math.abs(d[i + 1] - L - bg[1] + bgL), Math.abs(d[i + 2] - L - bg[2] + bgL)) * 1.6, Math.abs(L - bgL) * 0.8); };
+    const whole = { x: 0, y: 0, w: iw, h: ih };
+    if (edge.filter((p) => far(p) < tol).length < edge.length * 0.55) return whole;      // no plain edge: it's already cropped
+    const cols = new Uint32Array(W), rows = new Uint32Array(H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (far(y * W + x) > tol) { cols[x]++; rows[y]++; }
+    const span = (cnt, n, other) => {        // the biggest run of rows (or columns) with the work in them, small gaps allowed
+      const on = (i) => cnt[i] > Math.max(2, other * 0.01), gap = Math.max(2, Math.round(n * 0.06));
+      let best = null, s = -1, last = -1, mass = 0;
+      const close = () => { if (s >= 0 && (!best || mass > best.m)) best = { a: s, b: last, m: mass }; };
+      for (let i = 0; i < n; i++) if (on(i)) { if (s < 0 || i - last > gap) { close(); s = i; mass = 0; } last = i; mass += cnt[i]; }
+      close(); return best;
+    };
+    const sx = span(cols, W, H), sy = span(rows, H, W);
+    if (!sx || !sy || (sx.b - sx.a) < W * 0.15 || (sy.b - sy.a) < H * 0.15) return whole;
+    return { x: Math.round(sx.a / k), y: Math.round(sy.a / k), w: Math.round((sx.b - sx.a + 1) / k), h: Math.round((sy.b - sy.a + 1) / k) };
+  }
+  // the crop as a picture (longest side up to 1000), and its pixel version (the rectangle fitted in a 48 x 48 square)
+  async function artPictures(orig, box) {
+    const k = Math.min(1, 1000 / Math.max(box.w, box.h)), out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(box.w * k)); out.height = Math.max(1, Math.round(box.h * k));
+    const o = out.getContext("2d"); o.imageSmoothingQuality = "high"; o.drawImage(orig, box.x, box.y, box.w, box.h, 0, 0, out.width, out.height);
+    return { blob: await canvasBlob(out), px: artPixel(out) };
+  }
+  function artPixel(pic) {
+    const side = Math.max(pic.width, pic.height), sq = document.createElement("canvas"); sq.width = sq.height = Math.min(side, 700);
+    const s = sq.width / side; sq.getContext("2d").drawImage(pic, (side - pic.width) / 2 * s, (side - pic.height) / 2 * s, pic.width * s, pic.height * s);
+    return pixelOf(sq);
+  }
+  // a photo in: keep the original (longest side 1400), find the crop, make the pictures
+  async function makeArt(img, fields) {
+    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const oc = document.createElement("canvas"); oc.width = Math.round(img.naturalWidth * k); oc.height = Math.round(img.naturalHeight * k);
+    oc.getContext("2d").drawImage(img, 0, 0, oc.width, oc.height);
+    const box = findArtBox(oc), pics = await artPictures(oc, box), now = new Date().toISOString();
+    const a = { id: "ar" + uid().replace(/[^a-z0-9]/g, ""), title: "", year: "", size: "", medium: "", tags: [], where: "", story: "", added: now, box, tol: 16,
+      pixel: pics.px.url, color: pics.px.avg, log: [], ...fields };
+    a.log.push({ at: now, what: "added" + (fields.src ? " from the portfolio" : "") });
+    await thingPut(a.id, "o", await canvasBlob(oc, "image/jpeg", 0.9));
+    await thingPut(a.id, "c", pics.blob);
+    return a;
+  }
+  // your 2025 + 2026 work from the portfolio, once each
+  async function seedArt(status) {
+    if (seedArt.busy || !caughtUp) return false;
+    const had = new Set(store.get("artSeeded", []).concat(art.map((a) => a.src).filter(Boolean)));
+    const todo = SEED_YEARS.flatMap((y) => worksWithTags([y]).map((w) => ({ w, y }))).filter(({ w }) => !had.has(w.file));
+    if (!todo.length) return false;
+    seedArt.busy = true;
+    for (let i = 0; i < todo.length; i++) {
+      const { w, y } = todo[i];
+      if (status) status(`bringing in your ${y} work: ${i + 1} of ${todo.length}…`);
+      try {
+        const img = await new Promise((ok, no) => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = no; im.src = w.file; });
+        const parts = String(w.details || "").split("::").map((s) => s.trim()).filter(Boolean);
+        const a = await makeArt(img, { src: w.file, title: String(w.title || "").replace(/,\s*\d{4}\s*$/, ""), year: y,
+          medium: parts.length > 1 ? parts[parts.length - 1] : "", size: parts.slice(0, -1).join(" · ") || (parts.length === 1 ? parts[0] : ""),
+          tags: w.tagList.filter((t) => t !== y && !HIDDEN_TAGS.includes(t)).map((t) => t.replace(/-/g, " ")) });
+        art.push(a); had.add(w.file); store.set("artSeeded", [...had]); saveArt();
+      } catch (e) { console.warn("archive: couldn't bring in", w.file, e); /* try again next time */ }
+    }
+    seedArt.busy = false;
+    return true;
+  }
+  const artUrls = new Map();
+  async function artUrl(a) {
+    if (artUrls.has(a.id)) return artUrls.get(a.id);
+    const b = await thingBlob(a.id, "c"), u = b ? URL.createObjectURL(b) : "";
+    artUrls.set(a.id, u); return u;
+  }
+  function artCsv() {
+    const cols = [["catalog no.", (a) => a.acc], ["title", (a) => a.title], ["year", (a) => a.year], ["size", (a) => a.size], ["medium", (a) => a.medium],
+      ["tags", (a) => (a.tags || []).join("; ")], ["where it is now", (a) => a.where || ""], ["notes", (a) => a.story || ""], ["added", (a) => String(a.added || "").slice(0, 10)],
+      ["history", (a) => (a.log || []).map((l) => l.at.slice(0, 10) + " " + l.what).join(" | ")], ["id", (a) => a.id]];
+    const q = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    return [cols.map((c) => q(c[0])).join(",")].concat(art.slice().sort((a, b) => String(a.acc).localeCompare(String(b.acc))).map((a) => cols.map((c) => q(c[1](a))).join(","))).join("\r\n");
+  }
+  function sortedArt() {
+    let list = artView.tag ? art.filter((a) => (a.tags || []).includes(artView.tag) || a.year === artView.tag) : art.slice();
+    const s = artView.sort;
+    if (s === "new") list.sort((a, b) => String(b.acc || b.year).localeCompare(String(a.acc || a.year)));
+    else if (s === "old") list.sort((a, b) => String(a.acc || a.year).localeCompare(String(b.acc || b.year)));
+    else if (s === "az") list.sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    else if (s === "color") list = byHue(list.map((a) => ({ ...a, hex: a.color || "#808080" }))).map((x) => art.find((a) => a.id === x.id));
+    return list;
+  }
+  function showArchive() {
+    numberArt();
+    const v = $("rm-view");
+    const st = (t) => { const e = $("rm-ast"); if (e && root.dataset.page === "archive") e.textContent = t; };
+    if (!showArchive.started && caughtUp) { showArchive.started = true; seedArt(st).then((got) => { if (got && root.dataset.page === "archive") showArchive(); }); }
+    const years = [...new Set(art.map((a) => a.year).filter(Boolean))].sort().reverse(), tags = [...new Set(art.flatMap((a) => a.tags || []))].sort();
+    v.innerHTML = `
+      <div class="g-row g-ttop">
+        <label class="g-upload">upload<input type="file" id="rm-afile" accept="image/*" multiple hidden></label>
+        <span class="g-tabs"><button type="button" data-ashow="photo" class="${artView.show === "photo" ? "on" : ""}">photo</button><button type="button" data-ashow="pixel" class="${artView.show === "pixel" ? "on" : ""}">pixel</button></span>
+        <button type="button" id="rm-acat" title="the whole archive as a spreadsheet file">catalog</button>
+        <select id="rm-asort" aria-label="order"><option value="mine">my order</option><option value="new">newest</option><option value="old">oldest</option><option value="az">a to z</option><option value="color">by color</option></select>
+        <span class="rm-why" id="rm-ast">${seedArt.busy ? "bringing in your work…" : art.length || ""}</span>
+      </div>
+      ${years.length + tags.length ? `<div class="g-row g-tabs g-ttags"><button type="button" data-atag="" class="${artView.tag ? "" : "on"}">all</button>${years.concat(tags).map((t) => `<button type="button" data-atag="${esc(t)}" class="${artView.tag === t ? "on" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
+      <div class="g-things${artView.show === "photo" ? " photo" : ""}" id="rm-arts"></div>
+      <div class="g-tpop" id="rm-apop" hidden></div>`;
+    $("rm-asort").value = artView.sort;
+    const grid = $("rm-arts"), list = sortedArt(), dpr = window.devicePixelRatio || 1;
+    grid.style.setProperty("--pxs", Math.floor(GRID_SIZE * 3 * dpr / PIXELS) * PIXELS / dpr + "px");
+    grid.innerHTML = list.map((a) => `<button type="button" class="g-thing" data-id="${a.id}" title="${esc(a.title)}${a.year ? ", " + esc(a.year) : ""}"><img src="${artView.show === "photo" ? "" : a.pixel}" alt="${esc(a.title)}" draggable="false"></button>`).join("")
+      || `<p class="rm-empty">${art.length ? "nothing with that tag." : seedArt.busy ? "" : "upload a photo of a finished work."}</p>`;
+    if (artView.show === "photo") grid.querySelectorAll(".g-thing").forEach(async (b) => { const a = art.find((x) => x.id === b.dataset.id), u = await artUrl(a); b.querySelector("img").src = u || a.pixel; });
+    $("rm-afile").addEventListener("change", async (e) => {
+      const files = [...e.target.files]; if (!files.length) return;
+      for (let i = 0; i < files.length; i++) {
+        st(`cropping ${i + 1} of ${files.length}…`);
+        try { const img = await blobImage(files[i]); const a = await makeArt(img, { title: files[i].name.replace(/\.[a-z0-9]+$/i, "").replace(/[_-]+/g, " "), year: String(new Date(files[i].lastModified || Date.now()).getFullYear()) }); art.push(a); saveArt(); }
+        catch (err) { console.warn("archive upload", err); st(`couldn't open ${files[i].name}`); await new Promise((r) => setTimeout(r, 1200)); }
+      }
+      showArchive();
+    });
+    v.querySelectorAll("[data-ashow]").forEach((b) => b.addEventListener("click", () => { artView.show = b.dataset.ashow; saveArt(); showArchive(); }));
+    v.querySelectorAll("[data-atag]").forEach((b) => b.addEventListener("click", () => { artView.tag = b.dataset.atag; saveArt(); showArchive(); }));
+    $("rm-asort").addEventListener("change", (e) => { artView.sort = e.target.value; saveArt(); showArchive(); });
+    $("rm-acat").addEventListener("click", () => {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + artCsv()], { type: "text/csv" }));
+      a.download = "archive catalog " + today() + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    // drag one onto another's square to move it there; a tap opens it
+    let drag = null;
+    grid.addEventListener("pointerdown", (e) => { const b = e.target.closest(".g-thing"); if (!b) return; drag = { b, x: e.clientX, y: e.clientY, moved: false }; b.setPointerCapture(e.pointerId); });
+    grid.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      drag.moved = true; drag.b.classList.add("lifted"); drag.b.style.transform = `translate(${dx}px, ${dy}px)`; drag.b.style.pointerEvents = "none";
+      const under = document.elementFromPoint(e.clientX, e.clientY), over = under && under.closest("#rm-arts .g-thing");
+      grid.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); if (over && over !== drag.b) over.classList.add("over");
+    });
+    const drop = () => {
+      if (!drag) return;
+      const { b, moved } = drag; drag = null;
+      b.style.pointerEvents = ""; b.style.transform = ""; b.classList.remove("lifted");
+      const over = grid.querySelector(".over"); grid.querySelectorAll(".over").forEach((x) => x.classList.remove("over"));
+      if (!moved) return openArt(b.dataset.id);
+      if (!over) return;
+      const kids = [...grid.children]; if (kids.indexOf(b) < kids.indexOf(over)) over.after(b); else over.before(b);
+      const ids = [...grid.children].map((x) => x.dataset.id).filter(Boolean);
+      art = ids.map((id) => art.find((a) => a.id === id)).concat(art.filter((a) => !ids.includes(a.id)));
+      artView.sort = "mine"; $("rm-asort").value = "mine"; saveArt();
+    };
+    grid.addEventListener("pointerup", drop); grid.addEventListener("pointercancel", drop);
+  }
+  // one artwork, big: the photo and the pixels, its record, redo the crop, download
+  function openArt(id) {
+    const a = art.find((x) => x.id === id), pop = $("rm-apop");
+    if (!a || !pop) return;
+    const log = (what) => { a.updated = new Date().toISOString(); (a.log = a.log || []).push({ at: a.updated, what }); };
+    pop.hidden = false;
+    pop.innerHTML = `<button type="button" class="rm-x" aria-label="close">×</button>
+      <div class="g-tbig"><img class="ph" id="rm-aph" alt=""><img class="px" src="${a.pixel}" alt=""></div>
+      <input id="rm-ttitle" value="${esc(a.title)}" placeholder="title" aria-label="title">
+      <div class="g-row rm-why">no. ${esc(a.acc || "")} · added ${esc(String(a.added || "").slice(0, 10))}${a.src ? ` · <a href="${esc(a.src)}" target="_blank" rel="noopener">from the portfolio</a>` : ""}</div>
+      <div class="g-row"><label class="rm-why">year <input id="rm-ayear" inputmode="numeric" value="${esc(a.year || "")}" style="width:calc(var(--g) * 3)"></label><label class="rm-why">size <input id="rm-asize" value="${esc(a.size || "")}" placeholder="11 x 14 in"></label></div>
+      <div class="g-row"><label class="rm-why">medium <input id="rm-amed" value="${esc(a.medium || "")}" placeholder="chalk on raw canvas"></label></div>
+      <div class="g-row g-tchips" id="rm-achips"></div>
+      <datalist id="rm-atagsl">${[...new Set(art.flatMap((x) => x.tags || []))].sort().map((g) => `<option value="${esc(g)}">`).join("")}</datalist>
+      <div class="g-row"><label class="rm-why">where it is now <input id="rm-awhere" value="${esc(a.where || "")}" placeholder="studio, sold, mom's house…"></label></div>
+      <textarea id="rm-astory" rows="3" placeholder="notes: how it was made, shows, who has it">${esc(a.story || "")}</textarea>
+      ${a.log && a.log.length ? `<details class="g-tlog"><summary class="rm-why">history (${a.log.length})</summary>${a.log.slice().reverse().map((l) => `<div class="rm-why">${esc(l.at.slice(0, 10))} · ${esc(l.what)}</div>`).join("")}</details>` : ""}
+      <div class="g-row"><span class="rm-why">crop</span><button type="button" data-atol="-8" title="keep more of the edge">looser</button><button type="button" data-atol="8" title="crop in closer">tighter</button><button type="button" id="rm-awhole">whole photo</button><button type="button" id="rm-arot">rotate ↻</button><button type="button" id="rm-amask" title="paint exactly what to keep">fix the crop</button><span class="rm-why" id="rm-atolst"></span></div>
+      <div class="g-row"><button type="button" id="rm-adlph">download photo</button><button type="button" id="rm-adlpx">download pixel</button><button type="button" class="rm-why" id="rm-adel">delete</button></div>`;
+    const ph = $("rm-aph"), refresh = async () => {
+      artUrls.delete(a.id); const u = await artUrl(a); ph.src = u; pop.querySelector(".px").src = a.pixel;
+      const tile = document.querySelector(`#rm-arts .g-thing[data-id="${a.id}"] img`); if (tile) tile.src = artView.show === "photo" ? u : a.pixel;
+    };
+    artUrl(a).then((u) => { if (u) ph.src = u; });
+    pop.querySelector(".rm-x").addEventListener("click", () => { pop.hidden = true; });
+    const field = (id, key, label) => $(id).addEventListener("change", (e) => { const was = a[key] || "", now = e.target.value.trim(); if (was === now) return; a[key] = now; log(`${label}: "${was}" → "${now}"`); saveArt(); });
+    field("rm-ttitle", "title", "title"); field("rm-ayear", "year", "year"); field("rm-asize", "size", "size"); field("rm-amed", "medium", "medium"); field("rm-awhere", "where", "where it is now"); field("rm-astory", "story", "notes");
+    const chips = () => {
+      const box = $("rm-achips");
+      box.innerHTML = `<span class="rm-why">tags</span>${(a.tags || []).map((g) => `<button type="button" class="g-chip" data-untag="${esc(g)}" title="take this tag off">${esc(g)} ×</button>`).join("")}<input id="rm-aaddtag" list="rm-atagsl" placeholder="add a tag" aria-label="add a tag">`;
+      box.querySelectorAll("[data-untag]").forEach((b) => b.addEventListener("click", () => { a.tags = a.tags.filter((g) => g !== b.dataset.untag); log("tag taken off: " + b.dataset.untag); saveArt(); chips(); }));
+      const inp = $("rm-aaddtag"), add = () => { const g = inp.value.trim().toLowerCase(); if (!g) return; if (!a.tags.includes(g)) { a.tags.push(g); log("tag added: " + g); saveArt(); } chips(); $("rm-aaddtag").focus(); };
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } });
+      inp.addEventListener("change", add);
+    };
+    chips();
+    // redo the crop from the original: tighter/looser, the whole photo, or a quarter turn
+    const redo = async (how, step) => {
+      const st = $("rm-atolst"); st.textContent = "redoing…";
+      let ob = await thingBlob(a.id, "o");
+      if (!ob) { st.textContent = "the original isn't in this browser"; return; }
+      let im = await blobImage(ob);
+      if (how === "turn") {
+        const cv = document.createElement("canvas"); cv.width = im.naturalHeight; cv.height = im.naturalWidth;
+        const c = cv.getContext("2d"); c.translate(cv.width, 0); c.rotate(Math.PI / 2); c.drawImage(im, 0, 0);
+        ob = await canvasBlob(cv, "image/jpeg", 0.9); await thingPut(a.id, "o", ob); im = await blobImage(ob);
+      }
+      if (how === "tol") a.tol = Math.max(4, Math.min(140, (a.tol || 16) + step));
+      a.box = how === "whole" ? { x: 0, y: 0, w: im.naturalWidth, h: im.naturalHeight } : findArtBox(im, a.tol || 16);
+      const pics = await artPictures(im, a.box);
+      a.pixel = pics.px.url; a.color = pics.px.avg; await thingPut(a.id, "c", pics.blob);
+      log(how === "turn" ? "rotated" : how === "whole" ? "crop: whole photo" : "crop redone"); saveArt(); await refresh();
+      st.textContent = how === "tol" ? `cropping at ${a.tol}` : "";
+    };
+    pop.querySelectorAll("[data-atol]").forEach((b) => b.addEventListener("click", () => redo("tol", +b.dataset.atol)));
+    $("rm-awhole").addEventListener("click", () => redo("whole"));
+    $("rm-arot").addEventListener("click", () => redo("turn"));
+    // fix the crop by hand: the same brush as the collection's mask, saved as a rectangle around what's kept
+    $("rm-amask").addEventListener("click", () => maskEditor({ id: a.id, cutBox: a.box }, refresh, async (pic, box) => {
+      const px = artPixel(pic); a.pixel = px.url; a.color = px.avg; a.box = box;
+      await thingPut(a.id, "c", await canvasBlob(pic)); log("crop fixed by hand"); saveArt();
+    }));
+    const dl = (url, name) => { const x = document.createElement("a"); x.href = url; x.download = name; x.click(); };
+    const fname = (a.title || "artwork").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") || "artwork";
+    $("rm-adlph").addEventListener("click", async () => { const u = await artUrl(a); if (u) dl(u, fname + ".png"); });
+    $("rm-adlpx").addEventListener("click", async () => {
+      const im = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = a.pixel; });
+      const cv = document.createElement("canvas"); cv.width = cv.height = PIXELS * 10;
+      const c = cv.getContext("2d"); c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, cv.width, cv.height);
+      dl(cv.toDataURL("image/png"), fname + "-pixel.png");
+    });
+    const del = $("rm-adel");
+    del.addEventListener("click", () => {
+      if (!confirmTwice(del, "delete?")) return;
+      art = art.filter((x) => x !== a); saveArt();
+      ["c", "o"].forEach((k) => { shelfDel(thingFile(a.id, k)).catch(() => {}); if (share.code) fetch(fileUrl(thingFile(a.id, k)), { method: "DELETE" }).catch(() => {}); });
+      showArchive();
     });
   }
 
@@ -5464,6 +5746,8 @@
       go: () => { location.hash = "#bank"; } }));
     things.forEach((t) => out.push({ at: t.added || t.date, kind: "collection", name: t.title, thumb: t.pixel, px: true, sub: (t.tags || []).join(", "),
       go: () => { location.hash = "#collection"; setTimeout(() => openThing(t.id), 400); } }));
+    art.forEach((a) => out.push({ at: a.added, kind: "archive", name: a.title, thumb: a.pixel, px: true, sub: [a.year, a.medium].filter(Boolean).join(", "),
+      go: () => { location.hash = "#archive"; setTimeout(() => openArt(a.id), 400); } }));
     collection.filter((w) => w.thumb).forEach((w) => out.push({ at: w.at || w.saved, kind: w.kind === "grid" ? "grid picture" : "saved picture", name: w.title || "untitled", thumb: w.thumb, sub: w.artist || "",
       go: () => { location.hash = "#bin"; } }));
     // colors: one line per day
@@ -5910,6 +6194,7 @@
       [pieces.filter((p) => (p.cells || []).length && p.cells.every(Boolean)).length, "grids done"],
       [letters.filter((s) => (s.cells || []).length && s.cells.every(Boolean)).length, "8 by 11s full"],
       [things.length, "collection items"],
+      [art.length, "artworks archived"],
       [posts.filter((s) => !s.story).length, "posts made"],
       [posts.filter((s) => s.story).length, "stories made"],
       [colors.length, "colors"],
@@ -7026,6 +7311,7 @@
     // clean up any doubles from before, then add new prepared things (only now, so two devices can't both add them)
     if (dedupeThings()) saveThings();
     if (root.dataset.page === "collection") showThings();
+    if (root.dataset.page === "archive") showArchive();
     if (savePending) cloudSoon();
   });
 })();
