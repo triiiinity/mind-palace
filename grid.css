@@ -643,6 +643,10 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-w-color .g-wlabel { position: absolute; left: 0; bottom: -22px; font-size: 12px; color: var(--muted, #888); white-space: nowrap; }
 .g-w-note { background: #fff; box-shadow: inset 0 0 0 1px var(--gl); }
 .g-wnote { width: 100%; height: 100%; padding: 6px 8px; overflow: hidden; outline: none; line-height: 1.4; cursor: text; }
+.g-w-note.g-wbare { background: transparent; box-shadow: none; }
+.g-wsel select { width: auto; }
+.g-wink { display: inline-flex; align-items: center; gap: 4px; }
+.g-wink input[type=color] { width: 22px; height: 22px; padding: 0; border: 0; background: none; }
 .g-whint { position: absolute; left: var(--g); top: var(--g); margin: 0; color: #999; pointer-events: none; }
 @media (max-width: 700px) { .g-wall { margin-right: 0; height: max(calc(var(--g) * 14), round(down, calc(100vh - var(--g) * 10), var(--g))); } }
 .g-wadd .g-tabs { flex-wrap: wrap; gap: 0 14px; }

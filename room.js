@@ -5932,7 +5932,29 @@
     draw();
   }
 
+  // wall note text styles. all optional, so older notes look exactly as before (white box, site font, black)
+  const NOTE_FONTS = [["", "plain"], ["helvetica", "helvetica"], ["ballet", "ballet"], ["script", "script"], ["typewriter", "typewriter"]];
+  const NOTE_FACE = { helvetica: '"Helvetica Neue", Helvetica, Arial, sans-serif', ballet: '"Ballet", cursive', script: '"Pinyon Script", cursive', typewriter: '"Special Elite", "Courier New", monospace' };
+  const NOTE_SIZES = [["", "small"], ["18", "medium"], ["32", "big"], ["56", "huge"]];
+  const noteFonts = () => {
+    if (document.getElementById("rm-notefonts")) return;
+    const l = document.createElement("link"); l.id = "rm-notefonts"; l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Ballet&family=Pinyon+Script&family=Special+Elite&display=swap";
+    document.head.appendChild(l);
+  };
+  const styleNote = (el, it) => {
+    const box = it.bg == null ? "" : it.bg;   // "" = white box (old notes), "none" = just words, "#hex" = that color
+    el.classList.toggle("g-wbare", box === "none");
+    el.style.background = box && box !== "none" ? box : "";
+    const n = el.querySelector(".g-wnote"); if (!n) return;
+    n.style.fontFamily = NOTE_FACE[it.font] || "";
+    n.style.fontSize = it.size ? it.size + "px" : "";
+    n.style.lineHeight = it.size ? "1.2" : "";
+    n.style.color = it.ink || "";
+  };
+
   function showWall() {
+    noteFonts();
     const v = $("rm-view"), G = GRID_SIZE;
     if (!walls.length) { walls.push({ id: uid().replace(/[^a-z0-9]/g, ""), name: "wall 1", items: [], updated: new Date().toISOString() }); wallState.cur = walls[0].id; saveWalls(); }
     let wl = walls.find((x) => x.id === wallState.cur) || walls[walls.length - 1];
@@ -6010,6 +6032,7 @@
       }
       el.style.left = it.x + "px"; el.style.top = it.y + "px"; el.style.width = it.w + "px"; el.style.height = it.h + "px";
       el.style.zIndex = wl.items.indexOf(it) + 1;
+      if (it.kind === "note") styleNote(el, it);
       el.classList.toggle("on", sel === it);
     };
     const drawAll = () => {
@@ -6025,7 +6048,27 @@
       box.innerHTML = `<button type="button" data-ws="front">to front</button><button type="button" data-ws="back">to back</button>
         <button type="button" data-ws="copy">copy</button>${sel.kind === "thing" ? `<button type="button" data-ws="show">${sel.show === "pixel" ? "photo" : "pixels"}</button>` : ""}
         ${sel.kind === "file" || sel.kind === "link" ? `<button type="button" data-ws="open">open big</button>` : ""}
+        ${sel.kind === "note" ? `<select data-wn="font" aria-label="font">${NOTE_FONTS.map(([k, l]) => `<option value="${k}"${(sel.font || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <select data-wn="size" aria-label="text size">${NOTE_SIZES.map(([k, l]) => `<option value="${k}"${String(sel.size || "") === k ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <select data-wn="bg" aria-label="box behind the words"><option value=""${!sel.bg ? " selected" : ""}>white box</option><option value="none"${sel.bg === "none" ? " selected" : ""}>no box</option><option value="color"${sel.bg && sel.bg !== "none" ? " selected" : ""}>color box</option></select>
+        <label class="g-wink" title="box color"${sel.bg && sel.bg !== "none" ? "" : " hidden"}><input type="color" data-wn="bgc" value="${esc(sel.bg && sel.bg !== "none" ? sel.bg : "#ffffff")}"></label>
+        <label class="g-wink" title="text color">text <input type="color" data-wn="ink" value="${esc(sel.ink || "#000000")}"></label>` : ""}
         <button type="button" data-ws="down" class="rm-why">take down</button>`;
+      box.querySelectorAll("[data-wn]").forEach((f) => f.addEventListener(f.type === "color" ? "input" : "change", () => {
+        const it = sel, k = f.dataset.wn, val = f.value;
+        if (k === "font") { if (val) it.font = val; else delete it.font; }
+        else if (k === "size") { if (val) it.size = +val; else delete it.size; }
+        else if (k === "bg") { if (val === "color") it.bg = box.querySelector('[data-wn="bgc"]').value; else if (val) it.bg = val; else delete it.bg; box.querySelector('[data-wn="bgc"]').parentNode.hidden = val !== "color"; }
+        else if (k === "bgc") it.bg = val;
+        else if (k === "ink") { if (val.toLowerCase() === "#000000") delete it.ink; else it.ink = val; }
+        const el = els.get(it.id);
+        if (el) {
+          styleNote(el, it);
+          const n = el.querySelector(".g-wnote");   // bigger words: grow the note so nothing gets cut off
+          if (n && (k === "size" || k === "font")) { it.h = Math.max(it.h, Math.ceil(n.scrollHeight / G) * G); el.style.height = it.h + "px"; }
+        }
+        touch();
+      }));
       box.querySelectorAll("[data-ws]").forEach((b) => b.addEventListener("click", async () => {
         const k = b.dataset.ws, i = wl.items.indexOf(sel);
         if (k === "open") { const src = sel.kind === "file" ? await wallFileUrl(sel.file) : sel.src; window.open(src, "_blank", "noopener"); return; }
