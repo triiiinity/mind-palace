@@ -330,10 +330,14 @@ function step(d) {
 
 /* ---------- GO ---------- */
 
+/* a visitor (a browser without your save code): no menu, only the home cloud (room.js) */
+const VISITOR = (() => { try { return !(JSON.parse(localStorage.getItem("room:share")) || {}).code; } catch (e) { return true; } })();
+document.documentElement.classList.toggle("visitor", VISITOR);
+
 document.addEventListener("DOMContentLoaded", () => {
   sitePalette();
   window.addEventListener("hashchange", sitePalette);
-  renderHeader();
+  if (!VISITOR) renderHeader();
   buildLightbox();
   startGrid();
   startSnap();

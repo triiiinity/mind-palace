@@ -28,6 +28,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/api/followers") return followers(env);
+    if (url.pathname === "/api/public" || url.pathname.startsWith("/api/public/")) return publicCloud(request, env, decodeURIComponent(url.pathname.slice(12)));
     if (url.pathname.startsWith("/api/room/")) return room(request, env, decodeURIComponent(url.pathname.slice(10)));
     if (url.pathname.startsWith("/api/file/")) return file(request, env, url.pathname.slice(10).split("/").map(decodeURIComponent));
     if (url.pathname.startsWith("/api/keep/")) return keep(request, env, url.pathname.slice(10).split("/").map(decodeURIComponent));
@@ -106,6 +107,29 @@ async function room(request, env, code) {
     return json({ saved: new Date().toISOString() });
   }
   return json({ error: "no" }, 405);
+}
+
+/* ---------- what visitors see: the home cloud's pictures, collection, grids and colors ----------
+   GET /api/public: the copy anyone can see (no words, nothing else from the room).
+   PUT /api/public/CODE: the owner's device sends a new copy. The first saved room to send one
+   becomes the owner (kept as "public:owner"); after that only that save code can change it. */
+async function publicCloud(request, env, code) {
+  const json = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (!env.KV) return json({}, 200);
+  if (request.method === "GET") return json((await env.KV.get("public:cloud")) || "{}");
+  if (request.method !== "PUT") return json({ error: "no" }, 405);
+  if (!CODE.test(code || "") || !(await env.KV.get("room:" + code))) return json({ error: "not a save code" }, 403);
+  const owner = await env.KV.get("public:owner");
+  if (owner && owner !== code) return json({ error: "not yours" }, 403);
+  const text = await request.text();
+  if (text.length > 4 * 1024 * 1024) return json({ error: "too big" }, 413);
+  let d; try { d = JSON.parse(text); } catch (e) { return json({ error: "not a cloud" }, 400); }
+  const list = (a, n, ok) => (Array.isArray(a) ? a : []).filter((x) => typeof x === "string" && ok(x)).slice(-n);
+  const pic = (u) => !/\/api\//.test(u) && /^(data:image\/|https?:\/\/|[a-z0-9._\/-]+$)/i.test(u);
+  const clean = { pictures: list(d.pictures, 60, pic), grids: list(d.grids, 30, pic), colors: list(d.colors, 50, (h) => /^#[0-9a-f]{3,8}$/i.test(h)), collection: list(d.collection, 80, pic) };
+  if (!owner) await env.KV.put("public:owner", code);
+  await env.KV.put("public:cloud", JSON.stringify(clean));
+  return json({ saved: true });
 }
 
 /* ---------- the library: PDFs kept with a room ----------

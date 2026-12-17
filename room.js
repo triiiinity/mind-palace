@@ -87,6 +87,9 @@
   let notes = store.get("notes", null) || [{ id: uid(), title: "notes", text: "", draw: "" }];
   let books = store.get("books", []);   // your library: {id, title, author, pages, size, added, page, thumb, cloud}. the PDFs themselves live in IndexedDB
   let share = store.get("share", null) || { roomName: R.ROOM_NAME || "my room", artist: true, instagram: "", now: (R.NOW || []).map((x) => ({ ...x })), posts: [] };
+  // someone without a save code (anyone but you): no menu, only the home cloud of pictures (see showPublic).
+  // you get in on a new device with the address ending in #save: type your save code there.
+  const VISITOR = !share.code;
 
   function saveAll() {
     store.set("localAt", Date.now());
@@ -340,6 +343,7 @@
     const isBook = h.startsWith("read/");
     if (MOVED[h]) { location.replace("#" + MOVED[h]); return; }
     if (h === "save") { const back = route.last || "home"; history.replaceState(null, "", "#" + back); if (!route.last) route(); openSavePop(); return; }
+    if (VISITOR) { route.last = "home"; root.dataset.page = "home"; closePanel(); showPublic(); return; }
     route.last = h || "home";
     if (thingSel && h !== "collection") { thingSel = null; drawSelBar(); }
     const page = isArtist ? "images" : isBook ? "library" : PAGES.includes(h) ? h : "home";
@@ -2158,7 +2162,6 @@
      ============================================================ */
 
   function showHome() {
-    if (!store.get("setup")) return showQuiz();
     const v = $("rm-view");
     const on = homeShow();
     v.innerHTML = `<div class="g-row g-tabs g-hshow">${HOME_GROUPS.map(([k, l]) => `<button type="button" data-hs="${k}" class="${on.includes(k) ? "on" : ""}" aria-pressed="${on.includes(k)}">${l}</button>`).join("")}</div>
@@ -2178,10 +2181,16 @@
   /* THE CLOUD: everything you've gathered (words, colors, pictures, artists,
      ideas, what you're into right now) floating in a slow oval, drifting to
      the front and back again. Just to look at. */
-  async function startCloud(box) {
-    const on = homeShow(), more = on.length === 1 ? 3 : on.length === 2 ? 2 : 1;     // fewer kinds showing: more of each
+  async function startCloud(box, pub) {
+    const on = pub ? ["pictures", "collection", "grids", "colors"] : homeShow(), more = on.length === 1 ? 3 : on.length === 2 ? 2 : 1;     // fewer kinds showing: more of each
     const savedGrids = collection.filter((w) => w.kind === "grid" && w.thumb);
-    const items = [
+    const list1 = (a) => Array.isArray(a) ? a.filter((x) => typeof x === "string") : [];
+    const items = pub ? [     // a visitor: your published copy (no words)
+      ...shuffle(list1(pub.pictures)).slice(0, 24).map((src) => ({ t: "pic", src })),
+      ...shuffle(list1(pub.grids)).slice(0, 8).map((src) => ({ t: "pic", src })),
+      ...shuffle(list1(pub.colors)).slice(0, 14).map((hex) => ({ t: "color", hex })),
+      ...shuffle(list1(pub.collection)).slice(0, 24).map((src) => ({ t: "thing", src }))
+    ] : [
       ...(on.includes("words") ? [
         ...shuffle(palace.words).slice(0, 26 * more).map((w) => ({ t: "word", text: w.label })),
         ...mine.slice(0, 8 * more).map((m) => ({ t: "word", text: m.name, big: true })),
@@ -2232,6 +2241,41 @@
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
+  }
+
+  /* WHAT VISITORS SEE: only the cloud, with your pictures, collection, grids and colors (no words, no menu).
+     Your device sends a copy of just those to the site (publishCloud) whenever they change;
+     nothing else from your room goes public, and your save code never does. */
+  async function showPublic() {
+    const v = $("rm-view");
+    v.innerHTML = `<div class="rm-cloud" id="rm-cloud" aria-hidden="true"></div>`;
+    let pub = {};
+    try { const r = await fetch("/api/public", { cache: "no-store" }); if (r.ok) pub = await r.json(); } catch (e) {}
+    if ($("rm-cloud")) startCloud($("rm-cloud"), pub);
+  }
+  async function publishCloud() {
+    if (!share.code) return;
+    try {
+      const ok = (u) => typeof u === "string" && u && !/\/api\/|^blob:|^pic:/.test(u);     // never a link with your save code in it
+      const last = (a, n) => a.filter(ok).slice(-n);
+      const savedGrids = collection.filter((w) => w.kind === "grid" && w.thumb);
+      const pub = {
+        pictures: last([...collection.filter((w) => w.thumb && w.kind !== "grid").map((w) => w.thumb), ...share.posts.filter((p) => p.img).map((p) => p.img),
+          ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => x.thumb)], 54),
+        grids: last([...savedGrids.map((w) => w.thumb), ...pieces.filter((p) => !savedGrids.some((w) => w.id === "gr-" + p.id) && p.cells.some(Boolean)).map((p) => gridThumb(p))], 24),
+        colors: colors.map((c) => c.hex).filter((h) => /^#[0-9a-f]{3,8}$/i.test(h)).slice(-42),
+        collection: last(things.filter((x) => x.pixel).map((x) => x.pixel), 72)
+      };
+      let text = JSON.stringify(pub);
+      while (text.length > 3e6) {      // keep it small: drop the oldest of the biggest kind
+        const k = ["pictures", "grids", "collection"].sort((a, b) => JSON.stringify(pub[b]).length - JSON.stringify(pub[a]).length)[0];
+        pub[k].shift(); text = JSON.stringify(pub);
+      }
+      let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+      if (store.get("pubHash", null) === h) return;
+      const r = await fetch("/api/public/" + encodeURIComponent(share.code), { method: "PUT", headers: { "content-type": "application/json" }, body: text });
+      if (r.ok) store.set("pubHash", h);
+    } catch (e) { /* try again next time */ }
   }
 
   /* THE INTRO: three quick questions the first time someone opens the site.
@@ -7254,6 +7298,7 @@
   document.addEventListener("visibilitychange", () => {
     if (catchingUp) return;
     if (document.visibilityState === "hidden") {
+      if (share.code && caughtUp) publishCloud();
       if (share.code && caughtUp && saveDue()) {
         triedAt = Date.now();
         clearTimeout(cloudTimer); cloudTimer = null;
@@ -7328,6 +7373,7 @@
     if (newer) return location.reload();
     caughtUp = true;
     setTimeout(moveBigPictures, 3000);
+    setTimeout(publishCloud, 5000);
     // clean up any doubles from before, then add new prepared things (only now, so two devices can't both add them)
     if (dedupeThings()) saveThings();
     if (root.dataset.page === "collection") showThings();
