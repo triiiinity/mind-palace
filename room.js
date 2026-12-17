@@ -2186,7 +2186,7 @@
     const savedGrids = collection.filter((w) => w.kind === "grid" && w.thumb);
     const list1 = (a) => Array.isArray(a) ? a.filter((x) => typeof x === "string") : [];
     const items = pub ? [     // a visitor: your published copy (no words)
-      ...shuffle(list1(pub.pictures)).slice(0, 24).map((src) => ({ t: "pic", src })),
+      ...shuffle(list1(pub.pictures)).slice(0, 18).map((src) => ({ t: "pic", src })),
       ...shuffle(list1(pub.grids)).slice(0, 8).map((src) => ({ t: "pic", src })),
       ...shuffle(list1(pub.colors)).slice(0, 14).map((hex) => ({ t: "color", hex })),
       ...shuffle(list1(pub.collection)).slice(0, 24).map((src) => ({ t: "thing", src }))
