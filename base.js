@@ -30,7 +30,6 @@ const MENU = [
   ["order", "order of operations", "steps"],
   ["images", "images", "image"],
   ["bank", "color bank", "swatches"],
-  ["picker", "color picker", "drop"],
   ["pet", "pet", "paw"],
   ["media", "books & movies", "media"],
   ["library", "library", "book"],

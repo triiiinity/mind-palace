@@ -289,15 +289,15 @@
 
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
-     blog, profile, the visitor's view, splitscreen, idea board. */
-  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["picker", "color picker"], ["bank", "color bank"], ["order", "order of operations"],
+     blog, profile, the visitor's view, splitscreen, idea board, color picker (Dec 18: she picks colors in grids instead). */
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
-  const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "picker", progress: "order", notes: "home",
-    split: "picker", ideas: "order", blog: "home", visit: "home", share: "home" };
+  const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "bank", progress: "order", notes: "home",
+    split: "bank", ideas: "order", picker: "bank", blog: "home", visit: "home", share: "home" };
   // the way through, start to finish (the little "next" line at the bottom of each page)
-  const TRAIL = ["bin", "images", "picker", "bank", "order"];
+  const TRAIL = ["bin", "images", "bank", "order"];
   const TRAIL_WHY = { bin: "write down what inspires you", images: "see real art and real pictures of it", picker: "pick the colors out",
     bank: "your colors, all together", order: "list the steps" };
   const LABEL = Object.fromEntries(PAGE_LIST);
@@ -3100,7 +3100,7 @@
       <div class="rm-banktop g-row"><span class="rm-why">${colors.length}</span><button type="button" id="rm-roll" class="rm-dice" title="roll: move every color somewhere new">⚄ roll</button><button type="button" id="rm-hue" class="${bankOrder === "hue" ? "on" : ""}">by hue</button><button type="button" id="rm-move">move the colors around →</button></div>
       ${sorted.length
         ? `<div class="rm-bank" id="rm-bank">${sorted.map((c) => `<button type="button" data-id="${c.id}" data-hex="${esc(c.hex)}" style="background:${esc(c.hex)}" aria-label="${esc(c.hex)}"></button>`).join("")}</div>`
-        : `<p class="rm-empty">the bank is empty. pick colors in the <a href="#picker">color picker</a>.</p>`}
+        : `<p class="rm-empty">the bank is empty. pick colors in <a href="#grids">grids</a>.</p>`}
       <div class="g-pals" id="rm-pals"></div>
       <div class="rm-hexchip" id="rm-hexchip" hidden></div>
       <div class="rm-pop" id="rm-pop" hidden></div>`;
@@ -3404,7 +3404,7 @@
           <div class="rm-cpics" id="rm-cpics">${draft.images.map((src, i) => `<span class="rm-cpic">${picTag(src, i)}<button type="button" data-unpic="${i}" aria-label="take out">×</button></span>`).join("")}
             <label class="rm-cadd" title="add pictures (or drop them here, or paste)">+<input type="file" id="rm-cfile" accept="image/*" multiple hidden></label></div>
           <div class="rm-cnow">${draft.now.map((n, i) => { const k = NOW_KINDS.find((x) => x[0] === n.kind); return `<label class="rm-cnowrow"><span class="rm-nowicon">${k ? k[1] : "·"}</span> now ${esc(n.kind)} <input data-now="${i}" value="${esc(n.title)}" placeholder="${esc(lastNow[n.kind] || "")}"><button type="button" class="rm-del" data-unnow="${i}">×</button></label>`; }).join("")}</div>
-          ${draft.showColors ? `<div class="rm-cbank">${bank.length ? bank.map((h) => `<button type="button" data-hex="${esc(h)}" style="--c:${esc(h)}" class="${draft.colors.includes(h) ? "on" : ""}" title="${esc(h)}"></button>`).join("") : `<span class="rm-why">no colors yet: pick some in the <a href="#picker">color picker</a>.</span>`}</div>` : ""}
+          ${draft.showColors ? `<div class="rm-cbank">${bank.length ? bank.map((h) => `<button type="button" data-hex="${esc(h)}" style="--c:${esc(h)}" class="${draft.colors.includes(h) ? "on" : ""}" title="${esc(h)}"></button>`).join("") : `<span class="rm-why">no colors yet: pick some in <a href="#grids">grids</a>.</span>`}</div>` : ""}
           ${draft.colors.length ? `<div class="rm-bcolors small">${draft.colors.map((h) => `<i style="background:${esc(h)}"></i>`).join("")}</div>` : ""}
           ${draft.showIdea || draft.ideaId ? `<select id="rm-cidea"><option value="">no idea attached</option>${ideas.filter((i) => !i.harvested || true).map((i) => `<option value="${i.id}"${draft.ideaId === i.id ? " selected" : ""}>${esc(i.title || "untitled idea")} · ${PLANT_NAMES[plantOf(i).stage]}</option>`).join("")}</select>` : ""}
           <div class="rm-cbar">
@@ -3798,7 +3798,7 @@
       document.querySelectorAll(".g-cpick").forEach((x) => x.remove());
       const { grays, rest } = rowColors();
       const all = grays.concat(rest).slice(0, 120);
-      if (!all.length) { sw.title = "pick some colors in the color picker first"; return; }
+      if (!all.length) { sw.title = "pick some colors in grids first"; return; }
       const pop = document.createElement("div");
       pop.className = "g-cpick";
       pop.innerHTML = all.map((h) => `<button type="button" data-h="${esc(h)}" style="background:${esc(h)}" class="${h === it.color ? "on" : ""}" aria-label="${esc(h)}"></button>`).join("")
