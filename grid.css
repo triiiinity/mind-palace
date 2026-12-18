@@ -971,3 +971,15 @@ input.g-stitle#rm-stitle{width:calc(var(--g) * 7);text-align:left;max-width:60vw
 .g-swork.poster>.g-zoombox{flex:1 1 auto;min-width:0}
 .g-swork.poster>.g-sside{flex:none;width:calc(var(--g) * 12);position:sticky;top:var(--g);max-height:calc(100vh - var(--g) * 2);overflow-y:auto}
 }
+
+/* ---------- log: one-line thoughts with the time, like writing on grid paper ---------- */
+.g-lbar { width: calc(var(--g) * 24); }
+.g-log { max-width: calc(var(--g) * 26); color: var(--ink); }
+.g-log .g-fday { color: #888; }
+.g-lline { display: flex; align-items: flex-start; gap: 0 var(--g); line-height: var(--g); min-height: var(--g); }
+.g-lline > b { flex: none; width: calc(var(--g) * 2); font-variant-numeric: tabular-nums; }
+.g-ltext { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: text; outline: 0; }
+.g-ltext[contenteditable="true"], .g-ltext[contenteditable="plaintext-only"] { background: #fff; box-shadow: inset 0 -1px 0 var(--ink); }
+.g-lline .rm-del { flex: none; visibility: hidden; height: var(--g); line-height: var(--g); }
+.g-lline:hover .rm-del, .g-lline .rm-del:focus, .g-lline .rm-del[data-armed] { visibility: visible; }
+@media (hover: none) { .g-lline .rm-del { visibility: visible; color: #aaa; } }

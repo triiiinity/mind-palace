@@ -35,7 +35,7 @@
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
-  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts"]);
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts", "log"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
@@ -290,7 +290,7 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board, color picker (Dec 18: she picks colors in grids instead). */
-  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "lineup"], ["bin", "list"], ["images", "images"], ["library", "library"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "lineup"], ["log", "log"], ["bin", "list"], ["images", "images"], ["library", "library"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["font", "font"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
@@ -354,7 +354,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, archive: showArchive, save: showSave, star: showStar, pixel: showPixel, font: showFont, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet, media: showMedia })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, archive: showArchive, save: showSave, star: showStar, pixel: showPixel, font: showFont, wall: showWall, sheet: showSheet, log: showLog, recent: showFeed, pet: showPet, media: showMedia })[page]();
     drawTrail(page);
     closeMachine();
     petWalker();
@@ -1897,7 +1897,7 @@
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet, fonts };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet, fonts, log };
   }
 
   function exportAll() {
@@ -1932,6 +1932,7 @@
     if (d.pixels) { pixels = merge(pixels, d.pixels, "id"); store.set("pixels", pixels); }
     if (d.sheets) { sheets = merge(sheets, d.sheets, "id"); store.set("sheets", sheets); }
     if (d.fonts) { fonts = merge(fonts, d.fonts, "id"); store.set("fonts", fonts); }
+    if (Array.isArray(d.log)) { log = merge(log, d.log, "id").sort((a, b) => String(a.at).localeCompare(String(b.at))); store.set("log", log); }
     if (d.palettes) { palettes = merge(palettes, d.palettes, "id"); store.set("palettes", palettes); }
     if (d.walls) { walls = merge(walls, d.walls, "id"); store.set("walls", walls); }
     if (Array.isArray(d.media)) { media = merge(media, d.media, "id"); store.set("media", media); }
@@ -3858,6 +3859,50 @@
     $("rm-glive").innerHTML = live.length ? trackRows(live, days, { done: true }) : "";
     wireTrack($("rm-glive"), goals, saveAll, showGoals);
     if (done.length) { $("rm-gdone").innerHTML = trackRows(done, days, { done: true }); wireTrack($("rm-gdone"), goals, saveAll, showGoals); }
+  }
+
+  /* ============================================================
+     LOG: one-line thoughts, each with the time you wrote it
+     (like a live blog). Newest on top, by day. Click a line to fix it.
+     ============================================================ */
+  let log = store.get("log", []);         // {id, at (ISO time), t}
+  const saveLog = () => { store.set("log", log); cloudSoon(); };
+  const logTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(/\s/g, "");
+  function showLog() {
+    const v = $("rm-view");
+    v.innerHTML = `<div id="rm-lbar"></div><div class="g-log" id="rm-log"></div>`;
+    const input = addBar($("rm-lbar"), "a thought", (t) => { log.push({ id: uid(), at: new Date().toISOString(), t }); saveLog(); draw(); });
+    $("rm-lbar").querySelector(".g-bar").classList.add("g-lbar");
+    if (window.innerWidth >= 760) input.focus();
+    const draw = () => {
+      let lastDay = "", html = "";
+      log.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).forEach((x) => {
+        const day = dayLabel(x.at);
+        if (day !== lastDay) { html += `<div class="g-row g-fday">${esc(day)}</div>`; lastDay = day; }
+        html += `<div class="g-lline" data-id="${esc(x.id)}"><b>${esc(logTime(x.at))}</b><span class="g-ltext" data-edit tabindex="0">${esc(x.t)}</span><button type="button" class="rm-del" data-del aria-label="delete">×</button></div>`;
+      });
+      $("rm-log").innerHTML = html || `<p class="rm-empty">nothing yet. type a line above and press enter.</p>`;
+    };
+    const entry = (el) => log.find((x) => x.id === el.closest("[data-id]").dataset.id);
+    $("rm-log").addEventListener("click", (e) => {
+      const del = e.target.closest("[data-del]");
+      if (del) { if (!confirmTwice(del, "×?")) return; const x = entry(del); log = log.filter((y) => y !== x); saveLog(); draw(); return; }
+      const t = e.target.closest("[data-edit]");
+      if (t && !t.isContentEditable) { t.contentEditable = "plaintext-only"; if (!t.isContentEditable) t.contentEditable = "true"; t.focus(); }
+    });
+    $("rm-log").addEventListener("keydown", (e) => {
+      const t = e.target.closest("[data-edit]"); if (!t) return;
+      if (e.key === "Enter" && !t.isContentEditable) { e.preventDefault(); t.click(); }
+      else if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); if (e.key === "Escape") t.textContent = entry(t).t; t.blur(); }
+    });
+    $("rm-log").addEventListener("focusout", (e) => {
+      const t = e.target.closest("[data-edit]"); if (!t || !t.isContentEditable) return;
+      t.contentEditable = "false";
+      const x = entry(t), val = t.textContent.replace(/\s+/g, " ").trim();
+      if (val && val !== x.t) { x.t = val; x.updated = new Date().toISOString(); saveLog(); }
+      t.textContent = x.t;
+    });
+    draw();
   }
 
   /* ============================================================
