@@ -7152,16 +7152,23 @@
   }
   // the font's own letter: capitals as tall as the cap line, centered, then made bigger or smaller around the middle
   const classicCache = new Map();
-  function classicLetter(ch, face, scale) {
-    const key = [ch, face, scale].join("|");
-    if (classicCache.has(key)) return classicCache.get(key);
-    const cv = blankCanvas(), c = cv.getContext("2d", { willReadFrequently: true }), fam = faceCss(face);
+  // draws it on c, in workspace pixels (so the board can draw it sharp at any zoom)
+  function paintClassic(c, ch, face, scale) {
+    const fam = faceCss(face);
+    c.save();
     c.font = `100px ${fam}`;
     const cap = c.measureText("H").actualBoundingBoxAscent || 70;
     c.font = `${100 * CAPH / cap}px ${fam}`;
     const m = c.measureText(ch), l = m.actualBoundingBoxLeft || 0, r = m.actualBoundingBoxRight || m.width;
     c.translate(FW / 2, FW / 2); c.scale(scale, scale); c.translate(-FW / 2, -FW / 2);
     c.fillStyle = "#000"; c.fillText(ch, FW / 2 + (l - r) / 2, BASE);
+    c.restore();
+  }
+  function classicLetter(ch, face, scale) {
+    const key = [ch, face, scale].join("|");
+    if (classicCache.has(key)) return classicCache.get(key);
+    const cv = blankCanvas();
+    paintClassic(cv.getContext("2d", { willReadFrequently: true }), ch, face, scale);
     const out = { cv, b: inkBounds(cv) };
     if (classicCache.size > 400) classicCache.clear();
     classicCache.set(key, out);
@@ -7257,7 +7264,7 @@
     return { blob: new Blob([font.toArrayBuffer()], { type: "font/otf" }), name: family.replace(/\s+/g, "-") + ".otf" };
   }
 
-  const BRUSHES = [["pen", "pen"], ["brush", "brush"], ["nib", "calligraphy"], ["pencil", "pencil"], ["spray", "spray"], ["marker", "marker"], ["pixel", "pixel"], ["line", "straight line"], ["fill", "fill"], ["erase", "eraser"]];
+  const BRUSHES = [["pen", "pen"], ["brush", "brush"], ["nib", "calligraphy"], ["pencil", "pencil"], ["spray", "spray"], ["marker", "marker"], ["pixel", "pixel"], ["line", "straight line"], ["fill", "fill"], ["erase", "eraser"], ["hand", "move around"]];
   function showFont() {
     const v = $("rm-view"), G = GRID_SIZE;
     if (!fonts.length) { fonts.push(newFont()); fontState.cur = fonts[0].id; saveFonts(); }
@@ -7283,10 +7290,13 @@
           <div class="g-ltbrushes">${BRUSHES.map(([k, l]) => `<button type="button" data-ftool="${k}">${l}</button>`).join("")}</div>
           <div class="g-row"><span class="rm-why">size</span><b id="rm-fsizen"></b></div>
           <div class="g-row"><input type="range" id="rm-fsize" min="1" max="80" value="${fontState.size}" aria-label="brush size"></div>
+          <div class="g-row g-ltgap"><span class="g-tabs"><button type="button" data-fz="-1" aria-label="zoom out">−</button><button type="button" data-fz="0">fit</button><button type="button" data-fz="1" aria-label="zoom in">+</button></span><b id="rm-fzn"></b></div>
+          <div class="g-row rm-why g-lthint">pinch or ⌘ scroll</div>
+          <div class="g-row rm-why g-lthint">hold space to move</div>
           <div id="rm-fpxrow"><div class="g-row"><span class="rm-why">pixel size</span><b id="rm-fpxn"></b></div>
           <div class="g-row"><input type="range" id="rm-fpx" min="4" max="40" value="${fontState.px}" aria-label="pixel size"></div></div>
         </div>
-        <div class="g-ltboard"><canvas id="rm-fboard" width="${FW}" height="${FW}"></canvas></div>
+        <div class="g-ltboard" id="rm-fviewbox"><canvas id="rm-fboard"></canvas></div>
         <div class="g-ltside">
           <div class="g-row"><b class="g-ltnow" id="rm-fnow"></b><span class="rm-why" id="rm-fwhich"></span><span class="g-tabs"><button type="button" id="rm-fprev">← back</button><button type="button" id="rm-fnext">next →</button></span></div>
           <div class="g-row"><button type="button" id="rm-fundo">undo</button><button type="button" id="rm-fredo">redo</button><button type="button" id="rm-fclear" class="rm-why">clear</button></div>
@@ -7328,32 +7338,50 @@
     /* ---- the board: ink on its own canvas, everything else drawn around it ---- */
     const board = $("rm-fboard"), bctx = board.getContext("2d");
     const ink = blankCanvas(), ic = ink.getContext("2d", { willReadFrequently: true });
+    // zoom: the board is a window onto the workspace. vz = how far in (1 = all of it), vx vy = where the workspace sits in the window (screen pixels)
+    const viewBox = $("rm-fviewbox");
+    let S = 0, vz = 1, vx = 0, vy = 0;
+    const dpr = () => Math.min(3, window.devicePixelRatio || 1);
+    const clampView = () => { vz = Math.max(1, Math.min(8, vz)); vx = Math.min(0, Math.max(S - S * vz, vx)); vy = Math.min(0, Math.max(S - S * vz, vy)); const n = $("rm-fzn"); if (n) n.textContent = Math.round(vz * 100) + "%"; };
+    const zoomAt = (f, cx, cy) => {
+      const r = viewBox.getBoundingClientRect(), px = cx == null ? S / 2 : cx - r.left, py = cy == null ? S / 2 : cy - r.top;
+      const nz = Math.max(1, Math.min(8, vz * f));
+      vx = px - (px - vx) * nz / vz; vy = py - (py - vy) * nz / vz; vz = nz; clampView(); drawBoard();
+    };
     const sizeBoard = () => {
       const wide = window.innerWidth > 900;
       const roomW = $("rm-view").clientWidth - (wide ? 17 * G : 0), roomH = Math.max(16 * G, window.innerHeight - 8 * G);       // the whole board on screen under the strip
-      const s = Math.max(10 * G, Math.floor(Math.min(roomW, wide ? roomH : 1e9, 30 * G) / G) * G);
-      board.style.width = board.style.height = Math.min(s, $("rm-view").clientWidth) + "px";
+      const s = Math.min(Math.max(10 * G, Math.floor(Math.min(roomW, wide ? roomH : 1e9, 30 * G) / G) * G), $("rm-view").clientWidth);
+      if (S) { vx *= s / S; vy *= s / S; }
+      S = s; viewBox.style.width = viewBox.style.height = board.style.width = board.style.height = s + "px";
+      board.width = board.height = Math.round(s * dpr());
+      clampView(); drawBoard();
     };
     let hover = null;
     const drawBoard = () => {
-      const c = bctx;
+      const c = bctx, k = S / FW, q = dpr() * k * vz, hp = 1 / (k * vz);       // hp: one screen pixel, in workspace pixels
+      if (!S) return;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, board.width, board.height);
+      c.setTransform(q, 0, 0, q, dpr() * vx, dpr() * vy);
       c.fillStyle = "#f7f7f7"; c.fillRect(0, 0, FW, FW);
       c.fillStyle = "#fff"; c.fillRect(EX, BASE - EM * 0.8, EM, EM);
-      if (fontState.guide) { c.globalAlpha = fontState.guideA; c.drawImage(classicLetter(ch, fontState.face, fontState.guideS).cv, 0, 0); c.globalAlpha = 1; }
+      if (fontState.guide) { c.globalAlpha = fontState.guideA; paintClassic(c, ch, fontState.face, fontState.guideS); c.globalAlpha = 1; }
       if (fontState.tool === "pixel") {         // the pixel grid, lined up with the letter's box
-        const s = fontState.px; c.strokeStyle = "rgba(0,0,0,.07)"; c.lineWidth = 1; c.beginPath();
-        for (let x = EX % s; x <= FW; x += s) { c.moveTo(x + 0.5, 0); c.lineTo(x + 0.5, FW); }
-        for (let y = (BASE - EM * 0.8) % s; y <= FW; y += s) { c.moveTo(0, y + 0.5); c.lineTo(FW, y + 0.5); }
+        const s = fontState.px; c.strokeStyle = "rgba(0,0,0,.07)"; c.lineWidth = hp; c.beginPath();
+        for (let x = EX % s; x <= FW; x += s) { c.moveTo(x, 0); c.lineTo(x, FW); }
+        for (let y = (BASE - EM * 0.8) % s; y <= FW; y += s) { c.moveTo(0, y); c.lineTo(FW, y); }
         c.stroke();
       }
+      c.imageSmoothingEnabled = vz < 2.5;       // zoomed in: the ink's own pixels, sharp
       c.drawImage(ink, 0, 0);
+      c.imageSmoothingEnabled = true;
       if (fontState.lines) {
-        c.strokeStyle = "#bbb"; c.lineWidth = 1; c.setLineDash([6, 6]); c.strokeRect(EX + 0.5, BASE - EM * 0.8 + 0.5, EM, EM);
-        c.beginPath(); c.moveTo(0, BASE - CAPH + 0.5); c.lineTo(FW, BASE - CAPH + 0.5); c.moveTo(0, BASE - XH + 0.5); c.lineTo(FW, BASE - XH + 0.5); c.stroke();
-        c.setLineDash([]); c.strokeStyle = "#808080"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, BASE); c.lineTo(FW, BASE); c.stroke();
+        c.strokeStyle = "#bbb"; c.lineWidth = hp; c.setLineDash([6 * hp, 6 * hp]); c.strokeRect(EX, BASE - EM * 0.8, EM, EM);
+        c.beginPath(); c.moveTo(0, BASE - CAPH); c.lineTo(FW, BASE - CAPH); c.moveTo(0, BASE - XH); c.lineTo(FW, BASE - XH); c.stroke();
+        c.setLineDash([]); c.strokeStyle = "#808080"; c.lineWidth = 2 * hp; c.beginPath(); c.moveTo(0, BASE); c.lineTo(FW, BASE); c.stroke();
       }
-      if (hover && !["fill", "pixel", "line"].includes(fontState.tool)) {      // the brush's size, under the pointer
-        c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = 1; c.beginPath(); c.arc(hover[0], hover[1], Math.max(1, fontState.size / 2), 0, Math.PI * 2); c.stroke();
+      if (hover && !["fill", "pixel", "line", "hand"].includes(fontState.tool) && !spaceDown) {      // the brush's size, under the pointer
+        c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = hp; c.beginPath(); c.arc(hover[0], hover[1], Math.max(hp, fontState.size / 2), 0, Math.PI * 2); c.stroke();
       }
     };
     const setInk = (png) => new Promise((ok) => {
@@ -7373,7 +7401,7 @@
     };
 
     /* ---- brushes ---- */
-    const at = (e) => { const r = board.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * FW, (e.clientY - r.top) / r.height * FW]; };
+    const at = (e) => { const r = board.getBoundingClientRect(), k = S / FW * vz; return [(e.clientX - r.left - vx) / k, (e.clientY - r.top - vy) / k]; };
     let st = null;          // the stroke being drawn
     const dot = (x, y, r) => { ic.beginPath(); ic.arc(x, y, r, 0, Math.PI * 2); ic.fill(); };
     const pxCell = (x, y) => [Math.floor((x - EX % fontState.px) / fontState.px), Math.floor((y - (BASE - EM * 0.8) % fontState.px) / fontState.px)];
@@ -7425,9 +7453,21 @@
       }
       ic.putImageData(im, 0, 0); return true;
     };
-    let sprayTimer = 0;
+    let sprayTimer = 0, spaceDown = false, pan = null;
+    const pts = new Map();
+    const panStart = () => {
+      const v = [...pts.values()], mx = v.reduce((s, p) => s + p.x, 0) / v.length, my = v.reduce((s, p) => s + p.y, 0) / v.length;
+      pan = { mx, my, vx, vy, d: v.length > 1 ? Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) : 0, z: vz };
+    };
+    const cursor = () => { board.style.cursor = spaceDown || fontState.tool === "hand" ? (pan ? "grabbing" : "grab") : fontState.tool === "fill" ? "copy" : "crosshair"; };
     board.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      board.setPointerCapture(e.pointerId);
+      if (pts.size > 1 || spaceDown || fontState.tool === "hand") {       // two fingers, space, or the hand: move around (and pinch to zoom)
+        if (st) { clearInterval(sprayTimer); st = null; setInk(pngNow); }     // a second finger landing isn't drawing
+        panStart(); cursor(); return;
+      }
       const p = at(e), t = fontState.tool;
       if (t === "fill") { if (floodFill(p[0], p[1])) { drawBoard(); keep(); } return; }
       board.setPointerCapture(e.pointerId);
@@ -7442,6 +7482,17 @@
       drawBoard();
     });
     board.addEventListener("pointermove", (e) => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pan) {
+        const v = [...pts.values()]; if (!v.length) return;
+        const mx = v.reduce((s, p) => s + p.x, 0) / v.length, my = v.reduce((s, p) => s + p.y, 0) / v.length;
+        if (v.length > 1 && pan.d) {
+          const r = viewBox.getBoundingClientRect(), d = Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y), nz = Math.max(1, Math.min(8, pan.z * d / pan.d));
+          const px = pan.mx - r.left, py = pan.my - r.top;
+          vx = px - (px - pan.vx) * nz / pan.z + (mx - pan.mx); vy = py - (py - pan.vy) * nz / pan.z + (my - pan.my); vz = nz;
+        } else { vx = pan.vx + mx - pan.mx; vy = pan.vy + my - pan.my; }
+        clampView(); drawBoard(); return;
+      }
       const p = at(e); hover = e.pointerType === "mouse" ? p : null;
       if (!st) { if (hover) drawBoard(); return; }
       const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
@@ -7452,8 +7503,18 @@
       st.last = p; drawBoard();
     });
     board.addEventListener("pointerleave", () => { hover = null; if (!st) drawBoard(); });
-    const up = () => { if (!st) return; clearInterval(sprayTimer); st = null; ic.globalCompositeOperation = "source-over"; keep(); };
+    const up = (e) => {
+      pts.delete(e.pointerId);
+      if (pan) { if (pts.size) panStart(); else { pan = null; cursor(); } return; }
+      if (!st) return; clearInterval(sprayTimer); st = null; ic.globalCompositeOperation = "source-over"; keep();
+    };
     board.addEventListener("pointerup", up); board.addEventListener("pointercancel", up);
+    // ⌘ / ctrl + scroll (and trackpad pinch) zooms at the pointer; plain scroll moves around once you're zoomed in
+    viewBox.addEventListener("wheel", (e) => {
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(Math.max(0.8, Math.min(1.25, Math.exp(-e.deltaY * 0.01))), e.clientX, e.clientY); return; }
+      if (vz > 1) { e.preventDefault(); vx -= e.deltaX; vy -= e.deltaY; clampView(); drawBoard(); }
+    }, { passive: false });
+    v.querySelectorAll("[data-fz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.fz; if (!d) { vz = 1; vx = vy = 0; clampView(); drawBoard(); } else zoomAt(d > 0 ? 1.5 : 1 / 1.5); }));
 
     const pick = async (c) => {
       ch = fontState.ch = c; keepState();
@@ -7484,7 +7545,7 @@
       $("rm-fpxrow").hidden = fontState.tool !== "pixel";
       $("rm-fsizen").textContent = fontState.size; $("rm-fpxn").textContent = Math.round(EM / fontState.px) + " across";
       $("rm-fguideSn").textContent = Math.round(fontState.guideS * 100) + "%";
-      board.style.cursor = fontState.tool === "fill" ? "copy" : "crosshair";
+      cursor();
     };
     v.querySelectorAll("[data-ftool]").forEach((b) => b.addEventListener("click", () => { fontState.tool = b.dataset.ftool; keepState(); markTools(); drawBoard(); }));
     $("rm-fsize").addEventListener("input", (e) => { fontState.size = +e.target.value; keepState(); markTools(); });
@@ -7512,9 +7573,15 @@
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); $(e.shiftKey ? "rm-fredo" : "rm-fundo").click(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); return; }
+      if (e.key === " ") { e.preventDefault(); if (!spaceDown) { spaceDown = true; cursor(); drawBoard(); } return; }
       if (e.key.length === 1 && FONT_CHARS.includes(e.key)) { e.preventDefault(); pick(e.key); }
     };
     document.addEventListener("keydown", keys);
+    const keysUp = (e) => {
+      if (root.dataset.page !== "font") return document.removeEventListener("keyup", keysUp);
+      if (e.key === " " && spaceDown) { spaceDown = false; cursor(); drawBoard(); }
+    };
+    document.addEventListener("keyup", keysUp);
 
     /* ---- your fonts ---- */
     $("rm-fpick").addEventListener("change", (e) => { fontState.cur = e.target.value; saveFonts(); showFont(); });

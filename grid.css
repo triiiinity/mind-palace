@@ -927,8 +927,9 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-ltbrushes button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .g-ltbrushes button.on { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .g-ltleft input[type=range] { width: calc(var(--g) * 5); }
-.g-ltboard { line-height: 0; }
-.g-ltboard canvas { display: block; touch-action: none; box-shadow: 0 0 0 1px #000; cursor: crosshair; }
+.g-ltboard { line-height: 0; position: relative; overflow: hidden; box-shadow: 0 0 0 1px #000; }
+.g-ltboard canvas { display: block; touch-action: none; cursor: crosshair; }
+.g-lthint { font-size: 11px; }
 .g-ltside .g-row { gap: 0 14px; }
 .g-ltside .g-tabs button.on { text-decoration: underline; text-underline-offset: 3px; }
 .g-ltside select { max-width: calc(var(--g) * 9); }
