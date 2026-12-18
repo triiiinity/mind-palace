@@ -4447,7 +4447,8 @@
       showThings();
     });
     v.querySelectorAll("[data-show]").forEach((b) => b.addEventListener("click", () => { thingsView.show = b.dataset.show; saveThings(); showThings(); }));
-    $("rm-tcat").addEventListener("click", () => {
+    $("rm-tcat").addEventListener("click", (e) => {
+      if (!confirmTwice(e.currentTarget, "click again to download")) return;
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + catalogCsv()], { type: "text/csv" }));
       a.download = "collection catalog " + today() + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     });
@@ -4841,9 +4842,21 @@
     const v = $("rm-view");
     const st = (t) => { const e = $("rm-ast"); if (e && root.dataset.page === "archive") e.textContent = t; };
     if (!showArchive.started && caughtUp) { showArchive.started = true; seedArt(st).then((got) => { if (got && root.dataset.page === "archive") showArchive(); }); }
+    const parts = `<span class="g-tabs"><button type="button" data-apart="works" class="${artView.part === "grids" ? "" : "on"}">works</button><button type="button" data-apart="grids" class="${artView.part === "grids" ? "on" : ""}">grids</button></span>`;
+    const partClicks = () => v.querySelectorAll("[data-apart]").forEach((b) => b.addEventListener("click", () => { artView.part = b.dataset.apart; saveArt(); showArchive(); }));
+    if (artView.part === "grids") {       // the grids made on this site: kept apart from the physical works, lined up small
+      const made = pieces.filter((p) => (p.cells || []).some(Boolean)).slice().reverse();
+      v.innerHTML = `<div class="g-row g-ttop">${parts}<span class="rm-why">${made.length || ""}</span></div>
+        <div class="g-things photo g-agrids" id="rm-agrids">${made.map((p) => `<button type="button" class="g-thing" data-g="${p.id}" title="${esc(p.name)}"><img src="${gridImage(p, 168)}" alt="${esc(p.name)}" draggable="false"></button>`).join("")
+          || `<p class="rm-empty">no grids yet.</p>`}</div>`;
+      partClicks();
+      v.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => { gridState.cur = b.dataset.g; store.set("gridState", gridState); location.hash = "#grids"; }));
+      return;
+    }
     const years = [...new Set(art.map((a) => a.year).filter(Boolean))].sort().reverse(), tags = [...new Set(art.flatMap((a) => a.tags || []))].sort();
     v.innerHTML = `
       <div class="g-row g-ttop">
+        ${parts}
         <label class="g-upload">upload<input type="file" id="rm-afile" accept="image/*" multiple hidden></label>
         <span class="g-tabs"><button type="button" data-ashow="photo" class="${artView.show === "photo" ? "on" : ""}">photo</button><button type="button" data-ashow="pixel" class="${artView.show === "pixel" ? "on" : ""}">pixel</button></span>
         <button type="button" id="rm-acat" title="the whole archive as a spreadsheet file">catalog</button>
@@ -4854,6 +4867,7 @@
       <div class="g-things${artView.show === "photo" ? " photo" : ""}" id="rm-arts"></div>
       <div class="g-tpop" id="rm-apop" hidden></div>`;
     $("rm-asort").value = artView.sort;
+    partClicks();
     const grid = $("rm-arts"), list = sortedArt(), dpr = window.devicePixelRatio || 1;
     grid.style.setProperty("--pxs", Math.floor(GRID_SIZE * 3 * dpr / PIXELS) * PIXELS / dpr + "px");
     grid.innerHTML = list.map((a) => `<button type="button" class="g-thing" data-id="${a.id}" title="${esc(a.title)}${a.year ? ", " + esc(a.year) : ""}"><img src="${artView.show === "photo" ? "" : a.pixel}" alt="${esc(a.title)}" draggable="false"></button>`).join("")
@@ -4871,7 +4885,8 @@
     v.querySelectorAll("[data-ashow]").forEach((b) => b.addEventListener("click", () => { artView.show = b.dataset.ashow; saveArt(); showArchive(); }));
     v.querySelectorAll("[data-atag]").forEach((b) => b.addEventListener("click", () => { artView.tag = b.dataset.atag; saveArt(); showArchive(); }));
     $("rm-asort").addEventListener("change", (e) => { artView.sort = e.target.value; saveArt(); showArchive(); });
-    $("rm-acat").addEventListener("click", () => {
+    $("rm-acat").addEventListener("click", (e) => {
+      if (!confirmTwice(e.currentTarget, "click again to download")) return;
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + artCsv()], { type: "text/csv" }));
       a.download = "archive catalog " + today() + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     });
@@ -5133,7 +5148,13 @@
     const x0 = (PAPER_W - bw) / 2, y0 = (PAPER_H - bh) / 2;
     return { x0, y0, bw, bh, at: (i) => [x0 + (i % sh.cols) * (1 + sh.gap), y0 + Math.floor(i / sh.cols) * (1 + sh.gap)] };
   };
-  const thingSrc = async (t, show) => show === "pixel" ? t.pixel : (await cutUrl(t)) || t.pixel;
+  const thingSrc = async (t, show) => t.grid ? t.src : show === "pixel" ? t.pixel : (await cutUrl(t)) || t.pixel;
+  // what's in a square: one of your things, or one of your grids ("g:" + its id)
+  const cellThing = (id) => {
+    if (!id) return null;
+    if (String(id).startsWith("g:")) { const p = pieces.find((x) => x.id === id.slice(2)); return p ? { id, grid: true, title: p.name, pixel: gridImage(p, 84), src: gridImage(p, 300) } : null; }
+    return things.find((x) => x.id === id) || null;
+  };
 
   // the finished page as a picture: 300 dots to an inch (the size printers use)
   async function sheetPicture(sh, dpi, clear) {      // clear: no white paper behind, just the pictures (for printing on tracing paper)
@@ -5142,12 +5163,12 @@
     const L = sheetLayout(sh), S = dpi;
     for (let i = 0; i < sh.cells.length; i++) {
       if (sh.pics === false) break;
-      const t = things.find((x) => x.id === sh.cells[i]); if (!t) continue;
+      const t = cellThing(sh.cells[i]); if (!t) continue;
       const src = await thingSrc(t, sh.show); if (!src) continue;
       const im = await new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = src; });
       if (!im) continue;
       const [x, y] = L.at(i), k = Math.min(S / im.naturalWidth, S / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
-      c.imageSmoothingEnabled = sh.show !== "pixel";
+      c.imageSmoothingEnabled = sh.show !== "pixel" || !!t.grid;
       c.drawImage(im, x * S + (S - w) / 2, y * S + (S - h) / 2, w, h);
     }
     if (sh.lines) {
@@ -5559,7 +5580,7 @@
       <div class="g-swork">
         <div class="g-paper" id="rm-paper"></div>
         <div class="g-sside">
-          <div class="g-row g-tabs g-stags"><button type="button" data-stag="">all</button>${hasRocks ? `<button type="button" data-stag="rocks">rocks</button>` : ""}${tags.map((t) => `<button type="button" data-stag="${esc(t)}">${esc(t)}</button>`).join("")}<button type="button" data-stag=":unused">not on a sheet yet</button></div>
+          <div class="g-row g-tabs g-stags"><button type="button" data-stag="">all</button>${hasRocks ? `<button type="button" data-stag="rocks">rocks</button>` : ""}${tags.map((t) => `<button type="button" data-stag="${esc(t)}">${esc(t)}</button>`).join("")}<button type="button" data-stag=":unused">not on a sheet yet</button><button type="button" data-stag=":grids">grids</button></div>
           <div class="g-row"><button type="button" id="rm-sfill">fill the empty squares with these</button><button type="button" id="rm-sclear" class="rm-why">empty the page</button></div>
           <div class="g-sthings" id="rm-sthings"></div>
           <p class="rm-why" id="rm-shint">drag a thing onto a square (or tap it, then tap a square). drag squares to move them; drag one back here to take it off.</p>
@@ -5599,7 +5620,7 @@
     };
     const fillCell = async (i) => {
       const el = paper.children[i]; if (!el) return;
-      const t = things.find((x) => x.id === sh.cells[i]);
+      const t = cellThing(sh.cells[i]);
       el.draggable = !!t; el.title = t ? t.title : "";
       if (!t) { el.innerHTML = ""; return; }
       const src = await srcOf(t);
@@ -5611,6 +5632,7 @@
     const listed = () => {
       const tg = sheetState.tag;
       const onSheets = new Set(sheets.flatMap((x) => x.cells));
+      if (tg === ":grids") return pieces.filter((p) => (p.cells || []).some(Boolean)).slice().reverse().map((p) => cellThing("g:" + p.id));
       return things.filter((t) => !tg ? true : tg === "rocks" && hasRocks ? isRock(t) : tg === ":unused" ? !onSheets.has(t.id) : (t.tags || []).includes(tg));
     };
     const drawThings = () => {
@@ -5653,7 +5675,7 @@
       if (lastTap && lastTap.i === i && Date.now() - lastTap.t < 2500) { put(i, ""); lastTap = null; paper.querySelectorAll(".ask").forEach((x) => x.classList.remove("ask")); return; }
       paper.querySelectorAll(".ask").forEach((x) => x.classList.remove("ask"));
       c.classList.add("ask"); lastTap = { i, t: Date.now() };
-      $("rm-shint").textContent = `${(things.find((x) => x.id === sh.cells[i]) || {}).title || ""}: tap again to take it off.`;
+      $("rm-shint").textContent = `${(cellThing(sh.cells[i]) || {}).title || ""}: tap again to take it off.`;
     });
 
     /* ---- the page settings ---- */
@@ -6268,7 +6290,7 @@
       v.querySelectorAll(".g-fsheet").forEach((el) => {
         const s = sheets.find((x) => x.id === el.dataset.sheet); if (!s) return;
         const L = sheetLayout(s);
-        el.innerHTML = s.cells.map((id, i) => { const t = id && things.find((x) => x.id === id); if (!t) return ""; const [x, y] = L.at(i);
+        el.innerHTML = s.cells.map((id, i) => { const t = cellThing(id); if (!t) return ""; const [x, y] = L.at(i);
           return `<img src="${esc(t.pixel)}" alt="" style="left:${x / PAPER_W * 100}%;top:${y / PAPER_H * 100}%;width:${100 / PAPER_W}%;height:${100 / PAPER_H}%">`; }).join("");
       });
     };
