@@ -754,7 +754,7 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-fpic img.frame { box-shadow: 0 0 0 1px #ccc; }
 
 /* ---------- 3 × 4 posts ---------- */
-.g-post { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #bbb, 3px 3px 0 rgba(0,0,0,.06); touch-action: none; }
+.g-post { position: relative; z-index: 0; flex: none; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px #bbb, 3px 3px 0 rgba(0,0,0,.06); touch-action: none; }
 .g-post.drop { box-shadow: 0 0 0 2px #000; }
 .g-post .g-plines { position: absolute; inset: 0; pointer-events: none; z-index: 1000; display: none;
   background-image: linear-gradient(to right, rgba(0,0,0,.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.2) 1px, transparent 1px);
@@ -848,6 +848,7 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-lugal .g-lupic{display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;overflow:visible;line-height:0}
 .g-lugal .g-lupic img{width:100%;height:auto;aspect-ratio:3/4;object-fit:fill;image-rendering:auto}
 .g-lugal .g-lupic img.story{width:75%;aspect-ratio:9/16}
+.g-lugal .g-lupic img.wide{aspect-ratio:4/3}
 .g-lugal .g-fsheet{width:100%;height:auto;aspect-ratio:8.5/11;overflow:visible;background:#fff;box-shadow:0 0 0 1px #ddd}
 .g-lugal button:hover .g-fsheet{box-shadow:0 0 0 1px #000}
 .g-lugal .g-fsheet img{border:0;aspect-ratio:auto;background:none;max-width:none;max-height:none;image-rendering:pixelated}

@@ -5194,8 +5194,8 @@
      grids, pixel art, saved pictures or a picture from your computer; move
      them, make them bigger or smaller; draw on top; download it.
      ============================================================ */
-  const POST_W = 1080, POST_DRAW = 4; let POST_H = 1440;      // 3 × 4 post: 1080 × 1440. story: 1080 × 1920
-  const postH = (sh) => (sh && sh.story ? 1920 : 1440), postKind = (sh) => (sh && sh.story ? "story" : "3 × 4 post");        // the drawing layer: one drawing pixel = 4 post pixels
+  const POST_DRAW = 4; let POST_W = 1080, POST_H = 1440;      // 3 × 4 post: 1080 × 1440. story: 1080 × 1920. 4 × 3 (wide, for twitter): 1440 × 1080
+  const postW = (sh) => (sh && sh.wide ? 1440 : 1080), postH = (sh) => (sh && sh.story ? 1920 : sh && sh.wide ? 1080 : 1440), postKind = (sh) => (sh && sh.story ? "story" : sh && sh.wide ? "4 × 3 post" : "3 × 4 post");        // the drawing layer: one drawing pixel = 4 post pixels
   const newPost = () => ({ id: uid().replace(/[^a-z0-9]/g, ""), format: "post", name: "post " + (sheets.filter((x) => x.format === "post").length + 1), cells: [], items: [],
     bg: "#ffffff", lines: false, snap: true, pics: true, drawOn: true, draw: "", thumb: "", updated: new Date().toISOString() });
   // a grid as a picture (its real proportions), for posts
@@ -5219,8 +5219,8 @@
   };
   const sharp = (it) => it.kind === "pixel" || (it.kind === "thing" && it.show === "pixel");
   async function postPicture(sh, scale) {
-    const PH = postH(sh);
-    const cv = document.createElement("canvas"); cv.width = Math.round(POST_W * scale); cv.height = Math.round(PH * scale);
+    const PH = postH(sh), PW = postW(sh);
+    const cv = document.createElement("canvas"); cv.width = Math.round(PW * scale); cv.height = Math.round(PH * scale);
     const c = cv.getContext("2d"); c.fillStyle = sh.bg || "#fff"; c.fillRect(0, 0, cv.width, cv.height);
     let skipped = 0;
     if (sh.pics !== false) for (const it of sh.items) {
@@ -5233,7 +5233,7 @@
     c.imageSmoothingEnabled = true;
     if (sh.lines) {
       c.strokeStyle = "rgba(0,0,0,.2)"; c.lineWidth = Math.max(1, scale);
-      const step = POST_W / 12 * scale;
+      const step = 1080 / 12 * scale;
       for (let x = step; x < cv.width - 1; x += step) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, cv.height); c.stroke(); }
       for (let y = step; y < cv.height - 1; y += step) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(cv.width, Math.round(y) + 0.5); c.stroke(); }
     }
@@ -5246,17 +5246,17 @@
   }
 
   function showPost(sh) {
-    POST_H = postH(sh);
+    POST_H = postH(sh); POST_W = postW(sh);
     const v = $("rm-view"), G = GRID_SIZE;
     let sel = null, tool = "pen", mode = sheetState.mode === "draw" ? "draw" : "arrange";
     const src = sheetState.postSrc || "things";
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : " (3 × 4)") : ""}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : x.wide ? " (4 × 3)" : " (3 × 4)") : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name"><button type="button" id="rm-sgal" title="all your pages, posts and stories, small">gallery</button>
-        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="wide">4 × 3 post (wide)</option><option value="story">story (9 × 16)</option></select>
         <button type="button" id="rm-scopy">copy</button>
-        <button type="button" id="rm-spng" title="${sh.story ? "1080 × 1920" : "1080 × 1440"}, the size Instagram uses">download</button>
+        <button type="button" id="rm-spng" title="${postW(sh)} × ${postH(sh)}${sh.wide ? "" : ", the size Instagram uses"}">download</button>
         <button type="button" id="rm-pboth" title="two files: one with your collection things as photos, one as pixels">download both</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
@@ -5315,7 +5315,7 @@
       const w = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2));     // stays 3 × 4 and on the grid
       S = w / POST_W;
       post.style.width = w + "px"; post.style.height = w * POST_H / POST_W + "px"; post.style.background = sh.bg || "#fff";
-      post.style.setProperty("--pstep", w / 12 + "px");
+      post.style.setProperty("--pstep", w * 90 / POST_W + "px");
       post.classList.toggle("lines", !!sh.lines); post.classList.toggle("nopics", sh.pics === false);
       dcv.style.display = sh.drawOn === false ? "none" : "";
       els.forEach((el, id) => { if (!sh.items.some((i) => i.id === id)) { el.remove(); els.delete(id); } });
@@ -5527,14 +5527,14 @@
   function sheetGallery() {
     const pop = document.createElement("div"); pop.className = "g-savepop g-gridgal";
     let show = store.get("sheetGalShow", "all");
-    const kindOf = (x) => (x.format !== "post" ? "page" : x.story ? "story" : "post");
+    const kindOf = (x) => (x.format !== "post" ? "page" : x.story ? "story" : x.wide ? "wide" : "post");
     const draw = () => {
       const list = sheets.slice().reverse().filter((x) => show === "all" || kindOf(x) === show);
       const tab = (k, l) => `<button type="button" data-sg="${k}" class="${show === k ? "on" : ""}">${l}</button>`;
       pop.innerHTML = `<div class="g-savebox g-galbox"><button type="button" class="rm-x" aria-label="close">×</button>
-        <p class="g-row g-tabs"><span class="rm-why">${list.length}</span>${tab("all", "all")}${tab("page", "8 by 11s")}${tab("post", "3 × 4 posts")}${tab("story", "stories")}</p>
+        <p class="g-row g-tabs"><span class="rm-why">${list.length}</span>${tab("all", "all")}${tab("page", "8 by 11s")}${tab("post", "3 × 4 posts")}${tab("wide", "4 × 3 posts")}${tab("story", "stories")}</p>
         ${list.length ? "" : `<p class="rm-why">none yet.</p>`}
-        <div class="g-galgrid g-lugal">${list.map((x) => `<button type="button" data-sopen="${x.id}" title="${esc(x.name)}" class="${x.id === sheetState.cur ? "on" : ""}"><span class="g-lupic">${x.format !== "post" ? `<span class="g-fsheet" data-sheet="${x.id}"></span>` : `<img alt="" data-post="${x.id}" class="${x.story ? "story" : ""}"${x.thumb ? ` src="${esc(x.thumb)}"` : ""}>`}</span><span>${esc(x.name)}</span></button>`).join("")}</div></div>`;
+        <div class="g-galgrid g-lugal">${list.map((x) => `<button type="button" data-sopen="${x.id}" title="${esc(x.name)}" class="${x.id === sheetState.cur ? "on" : ""}"><span class="g-lupic">${x.format !== "post" ? `<span class="g-fsheet" data-sheet="${x.id}"></span>` : `<img alt="" data-post="${x.id}" class="${x.story ? "story" : x.wide ? "wide" : ""}"${x.thumb ? ` src="${esc(x.thumb)}"` : ""}>`}</span><span>${esc(x.name)}</span></button>`).join("")}</div></div>`;
       pop.querySelector(".rm-x").onclick = () => pop.remove();
       pop.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { show = b.dataset.sg; store.set("sheetGalShow", show); draw(); }));
       pop.querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { pop.remove(); sheetState.cur = b.dataset.sopen; saveSheets(); showSheet(); }));
@@ -5561,6 +5561,7 @@
       const f = e.target.value; if (!f) return;
       let s2;
       if (f === "post") s2 = newPost();
+      else if (f === "wide") { s2 = newPost(); s2.wide = true; s2.name = "wide post " + (sheets.filter((x) => x.wide).length + 1); }
       else if (f === "story") { s2 = newPost(); s2.story = true; s2.name = "story " + (sheets.filter((x) => x.story).length + 1); }
       else { s2 = newSheet(); if (sh.format !== "post") Object.assign(s2, { cols: sh.cols, rows: sh.rows, gap: sh.gap, cells: Array(sh.cols * sh.rows).fill(""), show: sh.show, lines: sh.lines, caption: sh.caption }); }
       sheets.push(s2); sheetState.cur = s2.id; saveSheets(); showSheet();
@@ -5581,9 +5582,9 @@
     const hasRocks = things.some(isRock) && !tags.includes("rocks");
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : " (3 × 4)") : ""}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : x.wide ? " (4 × 3)" : " (3 × 4)") : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name"><button type="button" id="rm-sgal" title="all your pages, posts and stories, small">gallery</button>
-        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select><button type="button" id="rm-scopy">copy</button>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="wide">4 × 3 post (wide)</option><option value="story">story (9 × 16)</option></select><button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-sprint">print</button><button type="button" id="rm-spng" title="a picture of the page, 300 dots to an inch">download</button><button type="button" id="rm-sclearpng" title="a PNG with nothing behind the pictures, for printing on tracing paper">see-through png</button><button type="button" id="rm-strace" class="${store.get("tracing", false) ? "on" : ""}" title="see the page on tracing paper">tracing paper</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
@@ -6344,7 +6345,7 @@
     // on the right: just the pictures you've saved (saved grids and pictures, posts and stories), newest on top
     const saved = [
       ...collection.filter((w) => w.img || w.thumb).map((w) => ({ at: w.at || w.saved || "", src: w.img || w.thumb, name: w.title || "untitled", px: w.kind === "grid", go: () => { location.hash = "#bin"; } })),
-      ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => ({ at: x.savedAt || x.updated || "", src: x.thumb, name: x.name + (x.story ? " · story" : " · post"), go: () => { sheetState.cur = x.id; saveSheets(); location.hash = "#sheet"; } })),
+      ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => ({ at: x.savedAt || x.updated || "", src: x.thumb, name: x.name + (x.story ? " · story" : x.wide ? " · wide post" : " · post"), go: () => { sheetState.cur = x.id; saveSheets(); location.hash = "#sheet"; } })),
     ].filter((x) => x.at).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
     $("rm-fsaved").innerHTML = saved.length ? `<p class="rm-why">saved</p>` + saved.map((x, i) => `<button type="button" data-sv="${i}" title="${esc(x.name)}"><img src="${esc(x.src)}" alt="" class="${x.px ? "px" : ""}" loading="lazy" referrerpolicy="no-referrer"><span>${esc(x.name)}</span></button>`).join("") : "";
     $("rm-fsaved").addEventListener("click", (e) => { const b = e.target.closest("[data-sv]"); if (b) saved[+b.dataset.sv].go(); });
