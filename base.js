@@ -25,6 +25,7 @@ const MENU = [
   ["archive", "archive", "frame"],
   ["grids", "grids", "grids"],
   ["sheet", "lineup", "sheet"],
+  ["font", "font", "font"],
   ["fitness", "fitness", "walk"],
   ["wall", "studio wall", "wall"],
   ["order", "order of operations", "steps"],
@@ -63,6 +64,7 @@ const MENU_ICONS = {
   paw: `<path d="M7.5 12.5 2.8 7.9a2.6 2.6 0 0 1 3.7-3.7l1 1 1-1a2.6 2.6 0 0 1 3.7 3.7z"/>`,
   clock: `<circle cx="7.5" cy="7.5" r="5.5"/><path d="M7.5 4.5v3.2l2.2 1.4"/>`,
   sheet: `<rect x="3.5" y="1.5" width="8" height="12"/><path d="M5.5 4.5h4v4h-4z"/>`,
+  font: `<path d="M6 2h3v3H6zM3 5h3v3H3zM9 5h3v3H9zM3 8h9v2H3zM3 10h3v3H3zM9 10h3v3H9z" fill="currentColor" stroke="none"/>`,
   grids: `<rect x="2.5" y="2.5" width="10" height="10"/><path d="M4.5 2.5v10M6.5 2.5v10M8.5 2.5v10M10.5 2.5v10M2.5 7.5h10"/>`
 };
 

@@ -35,7 +35,7 @@
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
-  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media"]);
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
@@ -291,7 +291,7 @@
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board, color picker (Dec 18: she picks colors in grids instead). */
   const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "lineup"], ["bin", "list"], ["images", "images"], ["library", "library"], ["bank", "color bank"], ["order", "order of operations"],
-    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
+    ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["font", "font"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
   const MOVED = { pure: "images", nature: "images", artists: "images", obliterate: "bank", progress: "order", notes: "home",
@@ -354,7 +354,7 @@
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
-            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, archive: showArchive, save: showSave, star: showStar, pixel: showPixel, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet, media: showMedia })[page]();
+            goals: showGoals, fitness: showFitness, grids: showGrids, collection: showThings, archive: showArchive, save: showSave, star: showStar, pixel: showPixel, font: showFont, wall: showWall, sheet: showSheet, recent: showFeed, pet: showPet, media: showMedia })[page]();
     drawTrail(page);
     closeMachine();
     petWalker();
@@ -1897,7 +1897,7 @@
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet, fonts };
   }
 
   function exportAll() {
@@ -1931,6 +1931,7 @@
     if (d.birth && !store.get("birth", null)) store.set("birth", d.birth);
     if (d.pixels) { pixels = merge(pixels, d.pixels, "id"); store.set("pixels", pixels); }
     if (d.sheets) { sheets = merge(sheets, d.sheets, "id"); store.set("sheets", sheets); }
+    if (d.fonts) { fonts = merge(fonts, d.fonts, "id"); store.set("fonts", fonts); }
     if (d.palettes) { palettes = merge(palettes, d.palettes, "id"); store.set("palettes", palettes); }
     if (d.walls) { walls = merge(walls, d.walls, "id"); store.set("walls", walls); }
     if (Array.isArray(d.media)) { media = merge(media, d.media, "id"); store.set("media", media); }
@@ -7035,6 +7036,305 @@
     else if (pxRefImg && pxRefUrl) showRef(pxRefUrl);
     sizeBoard(); drawWheel(); drawRecent(); markTools();
     window.onresize = () => { if (root.dataset.page === "pixel") { sizeBoard(); fit(); } };
+  }
+
+  /* ============================================================
+     FONT: your own alphabet, square by square.
+     Every letter is drawn on the same little grid (like grid paper):
+     fill squares to make an A, a b, a 3. A classic letter sits faintly
+     behind the board to trace (the slider sets how faint), with the
+     baseline and the height of the small letters drawn in.
+     The strip at the top shows every letter small: yours where you've
+     drawn one, the classic one in gray where you haven't yet.
+     "download font" makes a real font file (.otf) you can type with;
+     letters you haven't drawn yet go in as grid versions of the classic ones.
+     ============================================================ */
+  let fonts = store.get("fonts", []);       // {id, name, w, h, base (rows above the baseline), xh (rows of a small letter), glyphs: {"A": "0110…" one per square, row by row}, snug, updated}
+  let fontState = store.get("fontState", { cur: "", ch: "A", tool: "pen", guide: true, guideA: 0.25, face: "sans", lines: true, fill: true, test: "the quick brown fox jumps over the lazy dog" });
+  const saveFonts = () => { store.set("fonts", fonts); store.set("fontState", fontState); cloudSoon(); };
+  const FONT_SIZES = { small: { w: 5, h: 9, base: 7, xh: 5 }, medium: { w: 8, h: 12, base: 9, xh: 6 }, big: { w: 12, h: 18, base: 13, xh: 9 } };
+  const FONT_ROWS = [["capitals", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"], ["lowercase", "abcdefghijklmnopqrstuvwxyz"], ["numbers & marks", "0123456789.,:;!?'\"-+=/()&@#$%*"]];
+  const FONT_CHARS = FONT_ROWS.map((r) => r[1]).join("");
+  const FONT_FACES = { sans: "Helvetica, Arial, sans-serif", serif: "Georgia, 'Times New Roman', serif", mono: "'Courier New', Courier, monospace", round: "'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif" };
+  const newFont = (size) => ({ id: uid().replace(/[^a-z0-9]/g, ""), name: "my letters" + (fonts.length ? " " + (fonts.length + 1) : ""), ...FONT_SIZES[size] || FONT_SIZES.medium, glyphs: {}, snug: false, updated: new Date().toISOString() });
+  const glyphOf = (f, ch) => (f.glyphs[ch] && f.glyphs[ch].includes("1") ? f.glyphs[ch] : null);
+  // the classic letter, sized to the grid: capitals fill the rows above the baseline; too wide ones are squeezed to fit
+  function fontGuide(f, ch, cell, face, bold) {
+    const W = f.w * cell, H = f.h * cell, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d", { willReadFrequently: true }), fam = FONT_FACES[face] || FONT_FACES.sans, wt = bold ? "bold " : "";
+    c.font = `${wt}100px ${fam}`;
+    const cap = c.measureText("H").actualBoundingBoxAscent || 72;
+    c.font = `${wt}${100 * f.base * cell / cap}px ${fam}`;
+    const m = c.measureText(ch), l = m.actualBoundingBoxLeft || 0, gw = l + (m.actualBoundingBoxRight || m.width), sx = gw > W ? W / gw : 1;
+    c.fillStyle = "#000";
+    c.setTransform(sx, 0, 0, 1, (W - gw * sx) / 2 + l * sx, 0);
+    c.fillText(ch, 0, f.base * cell);
+    return cv;
+  }
+  // the classic letter made of squares (a square counts when the letter covers most of it)
+  const fontAutoCache = new Map();
+  function fontAuto(f, ch) {
+    const key = [f.w, f.h, f.base, fontState.face, ch].join("|");
+    if (fontAutoCache.has(key)) return fontAutoCache.get(key);
+    const S = 10, cv = fontGuide(f, ch, S, fontState.face, f.h < 12), d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data;
+    let out = "";
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+      let a = 0;
+      for (let yy = 0; yy < S; yy++) for (let xx = 0; xx < S; xx++) a += d[((y * S + yy) * cv.width + x * S + xx) * 4 + 3];
+      out += a / (S * S * 255) > 0.4 ? "1" : "0";
+    }
+    fontAutoCache.set(key, out);
+    return out;
+  }
+  const drawBits = (c, f, bits, x0, y0, cell, color) => {
+    c.fillStyle = color;
+    for (let i = 0; i < bits.length; i++) if (bits[i] === "1") c.fillRect(x0 + (i % f.w) * cell, y0 + Math.floor(i / f.w) * cell, cell, cell);
+  };
+  // a letter, ready to set: its squares, whether you drew it, where its ink starts and how far to move on (in squares)
+  function fontGlyph(f, ch) {
+    if (ch === " ") return { bits: "", own: true, off: 0, adv: f.snug ? Math.ceil(f.w / 2) + 1 : f.w + 1 };
+    const own = glyphOf(f, ch), bits = own || fontAuto(f, ch);
+    let a = f.w, b = -1;
+    for (let i = 0; i < bits.length; i++) if (bits[i] === "1") { const x = i % f.w; a = Math.min(a, x); b = Math.max(b, x); }
+    if (!f.snug) return { bits, own: !!own, off: 0, adv: f.w + 1 };
+    return b < 0 ? { bits, own: !!own, off: 0, adv: Math.ceil(f.w / 2) + 1 } : { bits, own: !!own, off: a, adv: b - a + 2 };
+  }
+  // words set in your letters, wrapped at maxC squares across. gray: letters you haven't drawn show gray
+  function fontPicture(f, text, cell, maxC, gray) {
+    const cache = new Map(), g = (ch) => { if (!cache.has(ch)) cache.set(ch, fontGlyph(f, ch)); return cache.get(ch); };
+    const sp = g(" ").adv, lines = [];
+    String(text || "").split("\n").forEach((para) => {
+      let line = [], x = 0;
+      para.split(" ").forEach((word, wi) => {
+        const gs = [...word].map(g), ww = gs.reduce((s, q) => s + q.adv, 0);
+        if (wi) { if (x && x + sp + ww > maxC) { lines.push(line); line = []; x = 0; } else x += sp; }
+        gs.forEach((q) => { line.push({ q, x }); x += q.adv; });
+      });
+      lines.push(line);
+    });
+    const LH = f.h + 1, wide = Math.max(1, ...lines.map((l) => l.length ? l[l.length - 1].x + l[l.length - 1].q.adv : 1));
+    const cv = document.createElement("canvas"); cv.width = wide * cell; cv.height = Math.max(1, lines.length) * LH * cell;
+    const c = cv.getContext("2d");
+    lines.forEach((l, r) => l.forEach(({ q, x }) => drawBits(c, f, q.bits, (x - q.off) * cell, r * LH * cell, cell, gray && !q.own ? "#b3b3b3" : "#000")));
+    return cv;
+  }
+  // the font file: every square a little rectangle, 100 units a square
+  async function fontFile(f) {
+    if (!window.opentype) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/opentype/opentype.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    const ot = window.opentype, U = 100;
+    const glyphs = [new ot.Glyph({ name: ".notdef", advanceWidth: (f.w + 1) * U, path: new ot.Path() }),
+      new ot.Glyph({ name: "space", unicode: 32, advanceWidth: fontGlyph(f, " ").adv * U, path: new ot.Path() })];
+    const chars = [...new Set([...FONT_CHARS, ...Object.keys(f.glyphs)])].filter((ch) => ch.length === 1 && ch !== " ");
+    chars.forEach((ch) => {
+      if (!glyphOf(f, ch) && !fontState.fill) return;
+      const q = fontGlyph(f, ch), p = new ot.Path();
+      for (let y = 0; y < f.h; y++) {
+        const top = (f.base - y) * U, bot = top - U;
+        for (let x = 0; x < f.w; x++) {
+          if (q.bits[y * f.w + x] !== "1") continue;
+          let e = x; while (e + 1 < f.w && q.bits[y * f.w + e + 1] === "1") e++;       // one rectangle for a run of squares
+          const x0 = (x - q.off) * U, x1 = (e + 1 - q.off) * U;
+          p.moveTo(x0, top); p.lineTo(x0, bot); p.lineTo(x1, bot); p.lineTo(x1, top); p.close();
+          x = e;
+        }
+      }
+      glyphs.push(new ot.Glyph({ name: "uni" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0"), unicode: ch.charCodeAt(0), advanceWidth: q.adv * U, path: p }));
+    });
+    const family = (f.name || "my letters").replace(/[^a-z0-9 ]+/gi, "").trim() || "my letters";
+    const font = new ot.Font({ familyName: family, styleName: "Regular", unitsPerEm: f.h * U, ascender: f.base * U, descender: -(f.h - f.base) * U, glyphs });
+    return { blob: new Blob([font.toArrayBuffer()], { type: "font/otf" }), name: family.replace(/\s+/g, "-") + ".otf" };
+  }
+
+  function showFont() {
+    const v = $("rm-view"), G = GRID_SIZE;
+    if (!fonts.length) { fonts.push(newFont("medium")); fontState.cur = fonts[0].id; saveFonts(); }
+    const f = fonts.find((x) => x.id === fontState.cur) || fonts[fonts.length - 1];
+    fontState.cur = f.id;
+    if (!fontState.ch) fontState.ch = "A";
+    let ch = fontState.ch, cur = [], undo = [], redo = [];
+    const load = () => { cur = (f.glyphs[ch] || "0".repeat(f.w * f.h)).split(""); undo = []; redo = []; };
+    load();
+    const which = (c) => (/[A-Z]/.test(c) ? "capital" : /[a-z]/.test(c) ? "lowercase" : /[0-9]/.test(c) ? "number" : "mark");
+    v.innerHTML = `
+      <div class="g-row g-ptop">
+        <select id="rm-fpick" aria-label="your fonts">${fonts.map((x) => `<option value="${x.id}"${x.id === f.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+        <input id="rm-fname" value="${esc(f.name)}" aria-label="the font's name">
+        <span class="g-tabs" title="how far apart the letters sit">${[["0", "even"], ["1", "snug"]].map(([k, l]) => `<button type="button" data-fsnug="${k}" class="${+!!f.snug === +k ? "on" : ""}">${l}</button>`).join("")}</span>
+        <select id="rm-fnew" aria-label="start a new font"><option value="">new font…</option>${Object.entries(FONT_SIZES).map(([k, s]) => `<option value="${k}">${k}, ${s.w} × ${s.h} squares</option>`).join("")}</select>
+        <button type="button" id="rm-fdl" title="a font file (.otf) to install and type with">download font</button>
+        <button type="button" id="rm-fdel" class="rm-why">delete</button>
+      </div>
+      <div class="g-ltstrip" id="rm-fstrip"></div>
+      <div class="g-pwork g-ltwork">
+        <div class="g-ltboard"><canvas id="rm-fboard"></canvas></div>
+        <div class="g-ltside">
+          <div class="g-row"><b class="g-ltnow" id="rm-fnow"></b><span class="rm-why" id="rm-fwhich"></span><span class="g-tabs"><button type="button" id="rm-fprev">← back</button><button type="button" id="rm-fnext">next →</button></span></div>
+          <div class="g-row g-ptools"><span class="g-tabs">${[["pen", "pen"], ["erase", "eraser"]].map(([k, l]) => `<button type="button" data-ftool="${k}">${l}</button>`).join("")}</span><button type="button" id="rm-fundo">undo</button><button type="button" id="rm-fredo">redo</button><button type="button" id="rm-fclear" class="rm-why">clear</button></div>
+          <div class="g-row"><label class="rm-why"><input type="checkbox" id="rm-fguide"${fontState.guide ? " checked" : ""}> classic letter</label><input type="range" id="rm-fguideA" min="5" max="70" value="${Math.round(fontState.guideA * 100)}" aria-label="how faint the classic letter is"></div>
+          <div class="g-row"><span class="g-tabs">${Object.keys(FONT_FACES).map((k) => `<button type="button" data-fface="${k}" class="${fontState.face === k ? "on" : ""}">${k}</button>`).join("")}</span></div>
+          <div class="g-row"><label class="rm-why"><input type="checkbox" id="rm-flines"${fontState.lines ? " checked" : ""}> lines</label><span class="rm-why">baseline + small-letter height</span></div>
+          <div class="g-row"><button type="button" id="rm-fstart" title="fill the squares the classic letter covers, then change it">start from the classic one</button></div>
+          <div class="g-row"><span class="rm-why">copy</span><select id="rm-fcopy" aria-label="copy another letter here"></select></div>
+          <div class="g-row"><span class="rm-why">move</span><span class="g-tabs">${[["-1,0", "←"], ["1,0", "→"], ["0,-1", "↑"], ["0,1", "↓"]].map(([k, l]) => `<button type="button" data-fmove="${k}">${l}</button>`).join("")}<button type="button" id="rm-fflip">flip</button></span></div>
+        </div>
+      </div>
+      <div class="g-row g-lttestrow"><input id="rm-ftest" value="${esc(fontState.test)}" aria-label="type to try your letters" spellcheck="false"><button type="button" id="rm-ftestpng">download picture</button></div>
+      <div class="g-lttest"><canvas id="rm-ftestcv"></canvas></div>
+      <div class="g-row"><span class="rm-why">gray = not drawn yet</span><label class="rm-why"><input type="checkbox" id="rm-ffill"${fontState.fill ? " checked" : ""}> put grid versions of the classic ones in the font file for those</label></div>`;
+
+    /* ---- the strip: every letter small ---- */
+    const strip = $("rm-fstrip");
+    const tile = (b) => {
+      const c = b.dataset.fch, own = glyphOf(f, c);
+      b.classList.toggle("on", c === ch);
+      if (!own) { b.innerHTML = `<span style="font-family:${esc(FONT_FACES[fontState.face])}">${esc(c)}</span>`; return; }
+      const k = Math.max(1, Math.floor((G - 4) / f.h)), cv = document.createElement("canvas");
+      cv.width = f.w * k; cv.height = f.h * k; drawBits(cv.getContext("2d"), f, own, 0, 0, k, "#000");
+      b.innerHTML = ""; b.appendChild(cv);
+    };
+    const drawStrip = () => {
+      strip.innerHTML = FONT_ROWS.map(([label, chars]) => `<div class="g-ltrow"><span class="rm-why g-ltlabel">${label} <b>${[...chars].filter((c) => glyphOf(f, c)).length}</b>/${chars.length}</span><span class="g-lttiles">${[...chars].map((c) => `<button type="button" data-fch="${esc(c)}" title="${esc(c)}"></button>`).join("")}</span></div>`).join("");
+      strip.querySelectorAll("[data-fch]").forEach((b) => { tile(b); b.addEventListener("click", () => pick(b.dataset.fch)); });
+    };
+    const drawCopy = () => {
+      const have = [...FONT_CHARS].filter((c) => c !== ch && glyphOf(f, c));
+      $("rm-fcopy").innerHTML = `<option value="">${have.length ? "from another letter…" : "(draw a letter first)"}</option>` + have.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    };
+
+    /* ---- the board ---- */
+    const board = $("rm-fboard"), bctx = board.getContext("2d");
+    let cell = G, guide = null, guideKey = "";
+    const sizeBoard = () => {
+      cell = G * Math.max(1, Math.floor(36 / f.h) / 2);                                   // about 18 squares of the paper tall
+      const room = $("rm-view").clientWidth;
+      if (f.w * cell > room) cell = Math.max(8, Math.floor(room / f.w));                  // phones: fit across
+      board.width = f.w * cell; board.height = f.h * cell; guideKey = "";
+      drawBoard();
+    };
+    const drawBoard = () => {
+      const W = board.width, H = board.height, c = bctx;
+      c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+      if (fontState.guide) {
+        const key = [ch, cell, fontState.face].join("|");
+        if (key !== guideKey) { guide = fontGuide(f, ch, cell, fontState.face); guideKey = key; }
+        c.globalAlpha = fontState.guideA; c.drawImage(guide, 0, 0); c.globalAlpha = 1;
+      }
+      drawBits(c, f, cur.join(""), 0, 0, cell, "#000");
+      c.strokeStyle = "rgba(0,0,0,.1)"; c.lineWidth = 1; c.beginPath();
+      for (let x = 1; x < f.w; x++) { c.moveTo(x * cell + 0.5, 0); c.lineTo(x * cell + 0.5, H); }
+      for (let y = 1; y < f.h; y++) { c.moveTo(0, y * cell + 0.5); c.lineTo(W, y * cell + 0.5); }
+      c.stroke();
+      if (fontState.lines) {
+        c.strokeStyle = "#808080"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, f.base * cell); c.lineTo(W, f.base * cell); c.stroke();
+        c.setLineDash([4, 4]); c.lineWidth = 1; c.beginPath(); c.moveTo(0, (f.base - f.xh) * cell + 0.5); c.lineTo(W, (f.base - f.xh) * cell + 0.5); c.stroke(); c.setLineDash([]);
+      }
+    };
+    const keep = () => {
+      const bits = cur.join("");
+      if (bits.includes("1")) f.glyphs[ch] = bits; else delete f.glyphs[ch];
+      f.updated = new Date().toISOString(); saveFonts();
+      const b = strip.querySelector(`[data-fch="${CSS.escape(ch)}"]`); if (b) tile(b);
+      FONT_ROWS.forEach(([, chars], i) => { const n = strip.querySelectorAll(".g-ltlabel b")[i]; if (n) n.textContent = [...chars].filter((c) => glyphOf(f, c)).length; });
+      drawTest();
+    };
+    const change = (fn) => { undo.push(cur.slice()); if (undo.length > 80) undo.shift(); redo = []; fn(); drawBoard(); keep(); };
+    const cellAt = (e) => { const r = board.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) / r.width * f.w), Math.floor((e.clientY - r.top) / r.height * f.h)]; };
+    let paint = null, last = null;
+    const put = (x, y) => { if (x >= 0 && y >= 0 && x < f.w && y < f.h) cur[y * f.w + x] = paint; };
+    const line = (a, b) => {
+      let [x0, y0] = a; const [x1, y1] = b, dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      for (;;) { put(x0, y0); if (x0 === x1 && y0 === y1) break; const e2 = 2 * err; if (e2 >= dy) { err += dy; x0 += sx; } if (e2 <= dx) { err += dx; y0 += sy; } }
+    };
+    board.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const [x, y] = cellAt(e); if (x < 0 || y < 0 || x >= f.w || y >= f.h) return;
+      undo.push(cur.slice()); if (undo.length > 80) undo.shift(); redo = [];
+      paint = fontState.tool === "erase" || cur[y * f.w + x] === "1" ? "0" : "1";     // pen: tap a filled square to empty it
+      last = [x, y]; put(x, y); drawBoard();
+      board.setPointerCapture(e.pointerId);
+    });
+    board.addEventListener("pointermove", (e) => { if (paint == null) return; const p = cellAt(e); line(last, p); last = p; drawBoard(); });
+    const up = () => { if (paint == null) return; paint = null; keep(); drawCopy(); };
+    board.addEventListener("pointerup", up); board.addEventListener("pointercancel", up);
+
+    const pick = (c) => {
+      ch = fontState.ch = c; store.set("fontState", fontState); load();
+      $("rm-fnow").textContent = c; $("rm-fwhich").textContent = which(c);
+      strip.querySelectorAll("[data-fch]").forEach((b) => b.classList.toggle("on", b.dataset.fch === c));
+      drawCopy(); drawBoard();
+    };
+    const step = (d) => { const i = FONT_CHARS.indexOf(ch); pick(FONT_CHARS[(Math.max(0, i) + d + FONT_CHARS.length) % FONT_CHARS.length]); };
+    $("rm-fprev").addEventListener("click", () => step(-1));
+    $("rm-fnext").addEventListener("click", () => step(1));
+    $("rm-fundo").addEventListener("click", () => { if (!undo.length) return; redo.push(cur); cur = undo.pop(); drawBoard(); keep(); });
+    $("rm-fredo").addEventListener("click", () => { if (!redo.length) return; undo.push(cur); cur = redo.pop(); drawBoard(); keep(); });
+    const clr = $("rm-fclear");
+    clr.addEventListener("click", () => { if (!confirmTwice(clr, "clear?")) return; change(() => { cur = cur.map(() => "0"); }); });
+    $("rm-fstart").addEventListener("click", () => change(() => { cur = fontAuto(f, ch).split(""); }));
+    $("rm-fcopy").addEventListener("change", (e) => { const from = e.target.value; e.target.value = ""; if (from && f.glyphs[from]) change(() => { cur = f.glyphs[from].split(""); }); });
+    v.querySelectorAll("[data-fmove]").forEach((b) => b.addEventListener("click", () => {
+      const [dx, dy] = b.dataset.fmove.split(",").map(Number), was = cur.slice();
+      change(() => { cur = cur.map((_, i) => { const x = i % f.w - dx, y = Math.floor(i / f.w) - dy; return x >= 0 && y >= 0 && x < f.w && y < f.h ? was[y * f.w + x] : "0"; }); });
+    }));
+    $("rm-fflip").addEventListener("click", () => { const was = cur.slice(); change(() => { cur = cur.map((_, i) => was[Math.floor(i / f.w) * f.w + (f.w - 1 - i % f.w)]); }); });
+    const markTools = () => v.querySelectorAll("[data-ftool]").forEach((b) => b.classList.toggle("on", b.dataset.ftool === fontState.tool));
+    v.querySelectorAll("[data-ftool]").forEach((b) => b.addEventListener("click", () => { fontState.tool = b.dataset.ftool; store.set("fontState", fontState); markTools(); }));
+    $("rm-fguide").addEventListener("change", (e) => { fontState.guide = e.target.checked; store.set("fontState", fontState); drawBoard(); });
+    $("rm-fguideA").addEventListener("input", (e) => { fontState.guideA = +e.target.value / 100; if (!fontState.guide) { fontState.guide = true; $("rm-fguide").checked = true; } store.set("fontState", fontState); drawBoard(); });
+    $("rm-flines").addEventListener("change", (e) => { fontState.lines = e.target.checked; store.set("fontState", fontState); drawBoard(); });
+    v.querySelectorAll("[data-fface]").forEach((b) => b.addEventListener("click", () => {
+      fontState.face = b.dataset.fface; store.set("fontState", fontState);
+      v.querySelectorAll("[data-fface]").forEach((x) => x.classList.toggle("on", x === b));
+      drawBoard(); strip.querySelectorAll("[data-fch]").forEach(tile); drawTest();
+    }));
+    // keys: type a letter to go to it, ← → for the one before / after, cmd z to undo (shift: redo)
+    const keys = (e) => {
+      if (root.dataset.page !== "font") return document.removeEventListener("keydown", keys);
+      if (/input|select|textarea/i.test(e.target.tagName)) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); $(e.shiftKey ? "rm-fredo" : "rm-fundo").click(); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); step(e.key === "ArrowLeft" ? -1 : 1); return; }
+      if (e.key.length === 1 && FONT_CHARS.includes(e.key)) { e.preventDefault(); pick(e.key); }
+    };
+    document.addEventListener("keydown", keys);
+
+    /* ---- your fonts ---- */
+    $("rm-fpick").addEventListener("change", (e) => { fontState.cur = e.target.value; saveFonts(); showFont(); });
+    $("rm-fname").addEventListener("change", (e) => { f.name = e.target.value.trim() || f.name; f.updated = new Date().toISOString(); saveFonts(); showFont(); });
+    v.querySelectorAll("[data-fsnug]").forEach((b) => b.addEventListener("click", () => {
+      f.snug = b.dataset.fsnug === "1"; f.updated = new Date().toISOString(); saveFonts();
+      v.querySelectorAll("[data-fsnug]").forEach((x) => x.classList.toggle("on", x === b)); drawTest();
+    }));
+    $("rm-fnew").addEventListener("change", (e) => { const s = e.target.value; if (!s) return; const n = newFont(s); fonts.push(n); fontState.cur = n.id; saveFonts(); showFont(); });
+    const del = $("rm-fdel");
+    del.addEventListener("click", () => { if (!confirmTwice(del, "delete this font?")) return; fonts = fonts.filter((x) => x !== f); fontState.cur = fonts.length ? fonts[fonts.length - 1].id : ""; saveFonts(); showFont(); });
+    $("rm-fdl").addEventListener("click", async (e) => {
+      const btn = e.target; btn.textContent = "making…";
+      try { const { blob, name } = await fontFile(f); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); btn.textContent = "download font"; }
+      catch (err) { btn.textContent = "didn't work, try again"; setTimeout(() => { btn.textContent = "download font"; }, 2500); }
+    });
+    $("rm-ffill").addEventListener("change", (e) => { fontState.fill = e.target.checked; store.set("fontState", fontState); });
+
+    /* ---- try it: type and see it in your letters ---- */
+    const testCell = () => Math.max(2, Math.floor(G * 1.5 / f.h));
+    const testCols = () => Math.max(f.w + 1, Math.floor($("rm-view").clientWidth / testCell()));
+    function drawTest() {
+      const cv = $("rm-ftestcv"); if (!cv) return;
+      const pic = fontPicture(f, fontState.test, testCell(), testCols(), true);
+      cv.width = pic.width; cv.height = pic.height; cv.getContext("2d").drawImage(pic, 0, 0);
+      cv.parentNode.style.height = Math.ceil(pic.height / G) * G + "px";       // keep the next line on the paper's lines
+    }
+    $("rm-ftest").addEventListener("input", (e) => { fontState.test = e.target.value; store.set("fontState", fontState); drawTest(); });
+    $("rm-ftestpng").addEventListener("click", () => {
+      const pic = fontPicture(f, fontState.test, 12, testCols(), false), cv = document.createElement("canvas"), pad = 12 * 2;
+      cv.width = pic.width + pad * 2; cv.height = pic.height + pad * 2;
+      const c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, cv.width, cv.height); c.drawImage(pic, pad, pad);
+      const a = document.createElement("a"); a.href = cv.toDataURL("image/png"); a.download = (f.name || "letters").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-") + ".png"; a.click();
+    });
+
+    drawStrip(); markTools(); pick(ch); sizeBoard(); drawTest();
+    window.onresize = () => { if (root.dataset.page === "font") { sizeBoard(); drawTest(); } };
   }
 
   /* ============================================================
