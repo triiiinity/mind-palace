@@ -351,6 +351,7 @@
     root.classList.toggle("on-web", page === "web");
     root.classList.toggle("on-bank", page === "bank");
     root.dataset.page = page;
+    if (page === "bank") bankOrder = "new";      // the color bank opens newest first
     if (isArtist) showArtist(h.slice(7));
     else if (isBook) showBook(h.slice(5));
     else ({ home: showHome, images: showImages, library: showLibrary, picker: showPicker, bank: showBank, order: showOrder, bin: showBin,
@@ -1522,7 +1523,9 @@
   // a color you picked off a picture goes into the color bank too (once per color)
   function bankColor(hex, where) {
     hex = String(hex).toLowerCase();
-    if (colors.some((c) => String(c.hex).toLowerCase() === hex)) return;
+    const had = colors.find((c) => String(c.hex).toLowerCase() === hex);
+    // picked again: it moves back to the top of the color bank
+    if (had) { had.at = Date.now(); had.updated = new Date().toISOString(); saveAll(); return; }
     colors.push({ id: uid(), hex, side: "picked", from: { title: "picked on the " + where + " page" }, t: today() });
     saveAll();
   }
@@ -3098,7 +3101,7 @@
     const v = $("rm-view");
     // newest picked first (top left), or organized by hue. roll shuffles them for now only:
     // next time the page opens they're back to newest first.
-    const sorted = bankOrder === "hue" ? byHue(colors) : colors.slice().reverse();
+    const sorted = bankOrder === "hue" ? byHue(colors) : newestFirst(colors);
     v.innerHTML = `
       <div class="rm-banktop g-row"><span class="rm-why">${colors.length}</span><button type="button" id="rm-roll" class="rm-dice" title="roll: move every color somewhere new">⚄ roll</button><button type="button" id="rm-hue" class="${bankOrder === "hue" ? "on" : ""}">by hue</button><button type="button" id="rm-move">move the colors around →</button></div>
       ${sorted.length
@@ -3109,8 +3112,8 @@
       <div class="rm-pop" id="rm-pop" hidden></div>`;
     $("rm-move").addEventListener("click", openMachine);
     drawPals();
-    $("rm-roll").addEventListener("click", () => { bankOrder = "new"; store.set("bankOrder", bankOrder); $("rm-hue").classList.remove("on"); rollBank(); });
-    $("rm-hue").addEventListener("click", () => { bankOrder = bankOrder === "hue" ? "new" : "hue"; store.set("bankOrder", bankOrder); $("rm-hue").classList.toggle("on", bankOrder === "hue"); sortBank(bankOrder === "hue" ? byHue : newestFirst); });
+    $("rm-roll").addEventListener("click", () => { bankOrder = "new"; $("rm-hue").classList.remove("on"); rollBank(); });
+    $("rm-hue").addEventListener("click", () => { bankOrder = bankOrder === "hue" ? "new" : "hue"; $("rm-hue").classList.toggle("on", bankOrder === "hue"); sortBank(bankOrder === "hue" ? byHue : newestFirst); });
     placeBank();
     const chip = $("rm-hexchip"), pop = $("rm-pop");
     v.querySelectorAll("#rm-bank button").forEach((b) => {
@@ -3140,9 +3143,21 @@
     });
   }
 
-  let bankOrder = store.get("bankOrder", "new") === "hue" ? "hue" : "new";
+  // the bank always opens newest first; roll and by hue last until you leave the page
+  let bankOrder = "new";
   // the order you picked them in, newest first
-  const newestFirst = (list) => { const at = new Map(colors.map((c, i) => [c.hex, i])); return list.slice().sort((a, b) => (at.get(b.hex) ?? -1) - (at.get(a.hex) ?? -1)); };
+  // when a color was picked: picked again (at), else the time hidden in its id, else its day
+  const pickedAt = (c) => {
+    if (c.at) return +c.at;
+    const fromId = parseInt(String(c.id || "").slice(0, 8), 36);
+    if (fromId > 1.5e12 && fromId < 4e12) return fromId;
+    return c.t ? new Date(c.t + "T12:00:00").getTime() || 0 : 0;
+  };
+  const newestFirst = (list) => {
+    const when = new Map(colors.map((c, i) => [c.hex, [pickedAt(c), i]]));
+    const w = (x) => when.get(x.hex) || [0, -1];
+    return list.slice().sort((a, b) => { const A = w(a), B = w(b); return B[0] - A[0] || B[1] - A[1]; });
+  };
   /* PALETTES: little sets of colors you pick out of the bank. They show up in
      pixel art and grids too. palState.edit = the one you're making right now. */
   let palettes = store.get("palettes", []);          // {id, name, hexes: [], updated}
