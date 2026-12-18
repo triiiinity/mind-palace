@@ -5264,10 +5264,12 @@
     const get = () => sheetZoom.get(sh.id) || 1;
     const zoomTo = (z, cx, cy) => {
       z = Math.max(1, Math.min(12, z)); const old = get(); if (Math.abs(z - old) < 0.001) return;
-      const r = box.getBoundingClientRect(), px = cx == null ? r.width / 2 : cx - r.left, py = cy == null ? r.height / 2 : cy - r.top;
-      const fx = (box.scrollLeft + px) / box.scrollWidth, fy = (box.scrollTop + py) / box.scrollHeight;
+      const r = box.getBoundingClientRect(), el = box.firstElementChild;
+      if (cx == null) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+      const c1 = el.getBoundingClientRect(), fx = (cx - c1.left) / c1.width, fy = (cy - c1.top) / c1.height;     // the spot under the pointer stays put
       sheetZoom.set(sh.id, z); redraw();
-      box.scrollLeft = fx * box.scrollWidth - px; box.scrollTop = fy * box.scrollHeight - py;
+      const c2 = el.getBoundingClientRect();
+      box.scrollLeft += c2.left + fx * c2.width - cx; box.scrollTop += c2.top + fy * c2.height - cy;
       box.classList.toggle("zoomed", z > 1.01);
       const lab = document.getElementById("rm-szlab"); if (lab) lab.textContent = z > 1.01 ? Math.round(z * 100) + "%" : "";
     };
@@ -5351,10 +5353,13 @@
       el.classList.toggle("on", sel === it);
     };
     const drawAll = () => {
-      const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - 6 * G) * POST_W / POST_H));
+      const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - (sh.poster ? 8 : 6) * G) * POST_W / POST_H));
       const w0 = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2)), w = w0 * (zoomOf ? zoomOf() : 1);     // stays 3 × 4 and on the grid
       S = w / POST_W;
-      const zb = $("rm-pzoom"); zb.style.width = w0 + "px"; zb.style.height = w0 * POST_H / POST_W + "px";
+      const zb = $("rm-pzoom"); zb.classList.toggle("poster", !!sh.poster);
+      zb.parentNode.classList.toggle("poster", !!sh.poster);
+      if (sh.poster) { const fw = $("rm-view").clientWidth - (window.innerWidth >= 1100 ? 14 * G : 0); zb.style.width = Math.max(w0, fw) + "px"; zb.style.height = Math.max(w0 * POST_H / POST_W, window.innerHeight - 6 * G) + "px"; }
+      else { zb.style.width = w0 + "px"; zb.style.height = w0 * POST_H / POST_W + "px"; }
       post.style.width = w + "px"; post.style.height = w * POST_H / POST_W + "px"; post.style.background = sh.bg || "#fff";
       post.style.setProperty("--pstep", w * postUnit(sh) / POST_W + "px");
       if (sh.poster) {
@@ -5692,10 +5697,13 @@
     let zoomOf = null;
     const drawPaper = () => {
       const wide = window.innerWidth >= 1100, avail = $("rm-view").clientWidth - (wide ? 22 * G : 0);
-      const fitW = isPoster(sh) ? Math.min(avail / paperW(sh), (window.innerHeight - 6 * G) / paperH(sh)) : avail / paperW(sh);   // a poster fits on the screen; zoom in to work on part of it
+      const fitW = isPoster(sh) ? Math.min((avail - 2 * G) / paperW(sh), (window.innerHeight - 8 * G) / paperH(sh)) : avail / paperW(sh);   // a poster fits on the screen; zoom in to work on part of it
       const step = isPoster(sh) ? G / 4 : G / 2, inch0 = Math.max(isPoster(sh) ? G / 4 : G, Math.min(3 * G, Math.floor(fitW / step) * step));   // a whole number of half (or quarter) squares
       const inch = inch0 * (zoomOf ? zoomOf() : 1);
-      const zb = $("rm-szoom"); zb.style.width = paperW(sh) * inch0 + "px"; zb.style.height = paperH(sh) * inch0 + "px";
+      const zb = $("rm-szoom"); zb.classList.toggle("poster", isPoster(sh));
+      zb.parentNode.classList.toggle("poster", isPoster(sh));
+      if (isPoster(sh)) { zb.style.width = Math.max(paperW(sh) * inch0, $("rm-view").clientWidth - (wide ? 14 * G : 0)) + "px"; zb.style.height = Math.max(paperH(sh) * inch0, window.innerHeight - 6 * G) + "px"; }   // a big window to work in, wider than the poster
+      else { zb.style.width = paperW(sh) * inch0 + "px"; zb.style.height = paperH(sh) * inch0 + "px"; }
       const L = sheetLayout(sh);
       paper.style.width = paperW(sh) * inch + "px"; paper.style.height = paperH(sh) * inch + "px";
       paper.classList.toggle("lines", !!sh.lines); paper.classList.toggle("pixel", sh.show === "pixel");

@@ -949,3 +949,6 @@ input.g-stitle#rm-stitle{width:calc(var(--g) * 7);text-align:left;max-width:60vw
 .g-scap .g-stitletext{font-style:normal;text-transform:none}
 .g-lugal .g-lupic img.ptall{width:auto;height:100%;aspect-ratio:2/3}
 .g-lugal .g-lupic img.pwide{aspect-ratio:3/2}
+.g-zoombox.poster{overflow:auto;background:rgba(0,0,0,.025);box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);overscroll-behavior:contain}
+.g-zoombox.poster>.g-paper,.g-zoombox.poster>.g-post{margin:var(--g) auto}
+.g-swork.poster .g-sside{width:calc(var(--g) * 12)}
