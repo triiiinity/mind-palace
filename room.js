@@ -3096,8 +3096,9 @@
 
   function showBank() {
     const v = $("rm-view");
-    // shuffled (colors land next to colors they wouldn't otherwise meet), or organized by hue
-    const sorted = bankOrder === "hue" ? byHue(colors) : shuffle(colors);
+    // newest picked first (top left), or organized by hue. roll shuffles them for now only:
+    // next time the page opens they're back to newest first.
+    const sorted = bankOrder === "hue" ? byHue(colors) : colors.slice().reverse();
     v.innerHTML = `
       <div class="rm-banktop g-row"><span class="rm-why">${colors.length}</span><button type="button" id="rm-roll" class="rm-dice" title="roll: move every color somewhere new">⚄ roll</button><button type="button" id="rm-hue" class="${bankOrder === "hue" ? "on" : ""}">by hue</button><button type="button" id="rm-move">move the colors around →</button></div>
       ${sorted.length
@@ -3108,8 +3109,8 @@
       <div class="rm-pop" id="rm-pop" hidden></div>`;
     $("rm-move").addEventListener("click", openMachine);
     drawPals();
-    $("rm-roll").addEventListener("click", () => { bankOrder = "roll"; store.set("bankOrder", bankOrder); $("rm-hue").classList.remove("on"); rollBank(); });
-    $("rm-hue").addEventListener("click", () => { bankOrder = bankOrder === "hue" ? "roll" : "hue"; store.set("bankOrder", bankOrder); $("rm-hue").classList.toggle("on", bankOrder === "hue"); if (bankOrder === "hue") sortBank(); else rollBank(); });
+    $("rm-roll").addEventListener("click", () => { bankOrder = "new"; store.set("bankOrder", bankOrder); $("rm-hue").classList.remove("on"); rollBank(); });
+    $("rm-hue").addEventListener("click", () => { bankOrder = bankOrder === "hue" ? "new" : "hue"; store.set("bankOrder", bankOrder); $("rm-hue").classList.toggle("on", bankOrder === "hue"); sortBank(bankOrder === "hue" ? byHue : newestFirst); });
     placeBank();
     const chip = $("rm-hexchip"), pop = $("rm-pop");
     v.querySelectorAll("#rm-bank button").forEach((b) => {
@@ -3139,7 +3140,9 @@
     });
   }
 
-  let bankOrder = store.get("bankOrder", "roll");
+  let bankOrder = store.get("bankOrder", "new") === "hue" ? "hue" : "new";
+  // the order you picked them in, newest first
+  const newestFirst = (list) => { const at = new Map(colors.map((c, i) => [c.hex, i])); return list.slice().sort((a, b) => (at.get(b.hex) ?? -1) - (at.get(a.hex) ?? -1)); };
   /* PALETTES: little sets of colors you pick out of the bank. They show up in
      pixel art and grids too. palState.edit = the one you're making right now. */
   let palettes = store.get("palettes", []);          // {id, name, hexes: [], updated}
@@ -3149,12 +3152,12 @@
   // grays at the end, everything else around the color wheel, light to dark inside each hue
   const byHue = (list) => list.slice().sort((a, b) => { const A = hexToHsl(a.hex), B = hexToHsl(b.hex); return (A.s < 0.1) - (B.s < 0.1) || Math.round(A.h / 12) - Math.round(B.h / 12) || B.l - A.l; });
   // every square slides to its place in hue order
-  function sortBank() {
+  function sortBank(how = byHue) {
     const box = $("rm-bank");
     if (!box) return;
     const kids = [...box.children];
     const before = new Map(kids.map((k) => [k, k.getBoundingClientRect()]));
-    const order = byHue(kids.map((k) => ({ hex: k.dataset.hex, k })));
+    const order = how(kids.map((k) => ({ hex: k.dataset.hex, k })));
     order.forEach((o) => box.appendChild(o.k));
     kids.forEach((k) => {
       const a = before.get(k), b = k.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
