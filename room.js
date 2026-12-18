@@ -3870,16 +3870,62 @@
   const logTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase().replace(/\s/g, "");
   function showLog() {
     const v = $("rm-view");
-    v.innerHTML = `<div id="rm-lbar"></div><div class="g-log" id="rm-log"></div>`;
-    const input = addBar($("rm-lbar"), "a thought", (t) => { log.push({ id: uid(), at: new Date().toISOString(), t }); saveLog(); draw(); });
-    $("rm-lbar").querySelector(".g-bar").classList.add("g-lbar");
+    let mode = store.get("logMode", "thought");
+    v.innerHTML = `<div class="g-row g-tabs g-ltabs"><button type="button" data-lm="thought">thought</button><button type="button" data-lm="song">song</button></div>
+      <form class="g-bar g-lbar" id="rm-lbar" autocomplete="off"><textarea rows="2" aria-label="log"></textarea><button type="submit">add</button><ul class="rm-suggest" hidden></ul></form>
+      <div class="g-log" id="rm-log"></div>`;
+    const form = $("rm-lbar"), input = form.querySelector("textarea"), sug = form.querySelector(".rm-suggest");
+    let songs = [], active = -1, timer;
+    const drawSug = () => {
+      sug.hidden = !songs.length;
+      sug.innerHTML = songs.map((x, i) => `<li class="g-lsug${i === active ? " on" : ""}" data-i="${i}">${x.art ? `<img src="${esc(x.art)}" alt="">` : ""}<b>${esc(x.t)}</b> <span>${esc(x.by)}</span></li>`).join("");
+    };
+    const setMode = (m) => {
+      mode = m; store.set("logMode", m);
+      v.querySelectorAll("[data-lm]").forEach((b) => b.classList.toggle("on", b.dataset.lm === m));
+      input.placeholder = m === "song" ? "a song (title, artist, or both)" : "a thought";
+      songs = []; drawSug();
+    };
+    const add = (x) => { log.push({ id: uid(), at: new Date().toISOString(), ...x }); saveLog(); input.value = ""; songs = []; drawSug(); draw(); };
+    const submit = () => {
+      if (mode === "song" && active >= 0) { add({ kind: "song", ...songs[active] }); return; }
+      const t = input.value.replace(/\s+/g, " ").trim(); if (!t) return;
+      add(mode === "song" ? { kind: "song", t, by: "" } : { t });
+    };
+    form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); return; }
+      if (!songs.length) return;
+      if (e.key === "ArrowDown") { active = (active + 1) % songs.length; drawSug(); e.preventDefault(); }
+      if (e.key === "ArrowUp") { active = (active - 1 + songs.length) % songs.length; drawSug(); e.preventDefault(); }
+      if (e.key === "Escape") { songs = []; drawSug(); }
+    });
+    // songs: look it up on Apple Music as you type, so it comes with its cover and a link
+    input.addEventListener("input", () => {
+      clearTimeout(timer); active = -1;
+      const q = input.value.trim();
+      if (mode !== "song" || q.length < 2) { songs = []; drawSug(); return; }
+      timer = setTimeout(async () => {
+        try {
+          const r = await (await fetch("https://itunes.apple.com/search?limit=8&media=music&entity=song&term=" + encodeURIComponent(q))).json();
+          if (input.value.trim() !== q) return;
+          songs = (r.results || []).map((d) => ({ t: d.trackName || "", by: d.artistName || "", art: d.artworkUrl100 || d.artworkUrl60 || "", url: d.trackViewUrl || "" }));
+          drawSug();
+        } catch (e) { /* offline: the song is kept as typed */ }
+      }, 250);
+    });
+    sug.addEventListener("mousedown", (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); add({ kind: "song", ...songs[+li.dataset.i] }); } });
+    input.addEventListener("blur", () => setTimeout(() => { songs = []; drawSug(); }, 150));
+    v.querySelectorAll("[data-lm]").forEach((b) => b.addEventListener("click", () => { setMode(b.dataset.lm); input.focus(); }));
+    setMode(mode);
     if (window.innerWidth >= 760) input.focus();
     const draw = () => {
       let lastDay = "", html = "";
       log.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).forEach((x) => {
         const day = dayLabel(x.at);
         if (day !== lastDay) { html += `<div class="g-row g-fday">${esc(day)}</div>`; lastDay = day; }
-        html += `<div class="g-lline" data-id="${esc(x.id)}"><b>${esc(logTime(x.at))}</b><span class="g-ltext" data-edit tabindex="0">${esc(x.t)}</span><button type="button" class="rm-del" data-del aria-label="delete">×</button></div>`;
+        const song = x.kind === "song" ? `<span class="g-lsong">${x.art ? `<img src="${esc(x.art)}" alt="" referrerpolicy="no-referrer">` : `<i>♪</i>`}${x.url && /^https:/.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t)}${x.by ? ` <span class="rm-why">${esc(x.by)}</span>` : ""}</span>` : "";
+        html += `<div class="g-lline" data-id="${esc(x.id)}"><b>${esc(logTime(x.at))}</b>${song ? `<span class="g-ltext">${song}</span>` : `<span class="g-ltext" data-edit tabindex="0">${esc(x.t)}</span>`}<button type="button" class="rm-del" data-del aria-label="delete">×</button></div>`;
       });
       $("rm-log").innerHTML = html || `<p class="rm-empty">nothing yet. type a line above and press enter.</p>`;
     };
