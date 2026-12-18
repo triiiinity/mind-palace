@@ -5260,6 +5260,7 @@
   /* zoom on a page or post: − fit + buttons, pinch on the trackpad or ⌘/ctrl + scroll.
      box = the window you look through (scrolls when zoomed in); redraw(z) draws at that zoom */
   const sheetZoom = new Map();      // per page, while you're here (not saved)
+  const posterBoxW = () => Math.max(9 * GRID_SIZE, $("rm-view").clientWidth - (window.innerWidth > 700 ? 14 * GRID_SIZE : 0));     // the poster's window: everything left of the side list
   function zoomable(sh, box, redraw) {
     const get = () => sheetZoom.get(sh.id) || 1;
     const zoomTo = (z, cx, cy) => {
@@ -5353,12 +5354,12 @@
       el.classList.toggle("on", sel === it);
     };
     const drawAll = () => {
-      const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - (sh.poster ? 8 : 6) * G) * POST_W / POST_H));
+      const avail = Math.min(sh.poster ? posterBoxW() - 2 * G : $("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - (sh.poster ? 8 : 6) * G) * POST_W / POST_H));
       const w0 = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2)), w = w0 * (zoomOf ? zoomOf() : 1);     // stays 3 × 4 and on the grid
       S = w / POST_W;
       const zb = $("rm-pzoom"); zb.classList.toggle("poster", !!sh.poster);
       zb.parentNode.classList.toggle("poster", !!sh.poster);
-      if (sh.poster) { const fw = $("rm-view").clientWidth - (window.innerWidth >= 1100 ? 14 * G : 0); zb.style.width = Math.max(w0, fw) + "px"; zb.style.height = Math.max(w0 * POST_H / POST_W, window.innerHeight - 6 * G) + "px"; }
+      if (sh.poster) { zb.style.width = ""; zb.style.height = Math.max(w0 * POST_H / POST_W, window.innerHeight - 6 * G) + "px"; }
       else { zb.style.width = w0 + "px"; zb.style.height = w0 * POST_H / POST_W + "px"; }
       post.style.width = w + "px"; post.style.height = w * POST_H / POST_W + "px"; post.style.background = sh.bg || "#fff";
       post.style.setProperty("--pstep", w * postUnit(sh) / POST_W + "px");
@@ -5697,12 +5698,12 @@
     let zoomOf = null;
     const drawPaper = () => {
       const wide = window.innerWidth >= 1100, avail = $("rm-view").clientWidth - (wide ? 22 * G : 0);
-      const fitW = isPoster(sh) ? Math.min((avail - 2 * G) / paperW(sh), (window.innerHeight - 8 * G) / paperH(sh)) : avail / paperW(sh);   // a poster fits on the screen; zoom in to work on part of it
+      const fitW = isPoster(sh) ? Math.min((posterBoxW() - 2 * G) / paperW(sh), (window.innerHeight - 8 * G) / paperH(sh)) : avail / paperW(sh);   // a poster fits on the screen; zoom in to work on part of it
       const step = isPoster(sh) ? G / 4 : G / 2, inch0 = Math.max(isPoster(sh) ? G / 4 : G, Math.min(3 * G, Math.floor(fitW / step) * step));   // a whole number of half (or quarter) squares
       const inch = inch0 * (zoomOf ? zoomOf() : 1);
       const zb = $("rm-szoom"); zb.classList.toggle("poster", isPoster(sh));
       zb.parentNode.classList.toggle("poster", isPoster(sh));
-      if (isPoster(sh)) { zb.style.width = Math.max(paperW(sh) * inch0, $("rm-view").clientWidth - (wide ? 14 * G : 0)) + "px"; zb.style.height = Math.max(paperH(sh) * inch0, window.innerHeight - 6 * G) + "px"; }   // a big window to work in, wider than the poster
+      if (isPoster(sh)) { zb.style.width = ""; zb.style.height = Math.max(paperH(sh) * inch0, window.innerHeight - 6 * G) + "px"; }   // a big window to work in, wider than the poster
       else { zb.style.width = paperW(sh) * inch0 + "px"; zb.style.height = paperH(sh) * inch0 + "px"; }
       const L = sheetLayout(sh);
       paper.style.width = paperW(sh) * inch + "px"; paper.style.height = paperH(sh) * inch + "px";
