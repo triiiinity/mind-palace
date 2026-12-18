@@ -290,7 +290,7 @@
   /* the pages. The menu itself is in the left column (base.js).
      Put away for now (the code is still below, and everything people saved stays saved):
      blog, profile, the visitor's view, splitscreen, idea board, color picker (Dec 18: she picks colors in grids instead). */
-  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "8 by 11"], ["bin", "list"], ["images", "images"], ["library", "library"], ["bank", "color bank"], ["order", "order of operations"],
+  const PAGE_LIST = [["home", "home"], ["recent", "recent"], ["pet", "pet"], ["media", "media"], ["collection", "collection"], ["archive", "archive"], ["sheet", "lineup"], ["bin", "list"], ["images", "images"], ["library", "library"], ["bank", "color bank"], ["order", "order of operations"],
     ["goals", "goals"], ["fitness", "fitness"], ["grids", "grids"], ["pixel", "pixel art"], ["wall", "studio wall"], ["save", "save code"], ["star", "today's stars"]];
   const PAGES = PAGE_LIST.map(([k]) => k);
   // pages that were folded into others or put away, so old links still land somewhere
@@ -5253,7 +5253,7 @@
     v.innerHTML = `
       <div class="g-row g-stop">
         <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : " (3 × 4)") : ""}</option>`).join("")}</select>
-        <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
+        <input id="rm-sname" value="${esc(sh.name)}" aria-label="name"><button type="button" id="rm-sgal" title="all your pages, posts and stories, small">gallery</button>
         <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select>
         <button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-spng" title="${sh.story ? "1080 × 1920" : "1080 × 1440"}, the size Instagram uses">download</button>
@@ -5523,7 +5523,38 @@
   }
 
   // the parts of the top row that work the same for pages and posts
+  // the gallery: every 8 by 11, post and story, small, so you can see which one you're opening
+  function sheetGallery() {
+    const pop = document.createElement("div"); pop.className = "g-savepop g-gridgal";
+    let show = store.get("sheetGalShow", "all");
+    const kindOf = (x) => (x.format !== "post" ? "page" : x.story ? "story" : "post");
+    const draw = () => {
+      const list = sheets.slice().reverse().filter((x) => show === "all" || kindOf(x) === show);
+      const tab = (k, l) => `<button type="button" data-sg="${k}" class="${show === k ? "on" : ""}">${l}</button>`;
+      pop.innerHTML = `<div class="g-savebox g-galbox"><button type="button" class="rm-x" aria-label="close">×</button>
+        <p class="g-row g-tabs"><span class="rm-why">${list.length}</span>${tab("all", "all")}${tab("page", "8 by 11s")}${tab("post", "3 × 4 posts")}${tab("story", "stories")}</p>
+        ${list.length ? "" : `<p class="rm-why">none yet.</p>`}
+        <div class="g-galgrid g-lugal">${list.map((x) => `<button type="button" data-sopen="${x.id}" title="${esc(x.name)}" class="${x.id === sheetState.cur ? "on" : ""}"><span class="g-lupic">${x.format !== "post" ? `<span class="g-fsheet" data-sheet="${x.id}"></span>` : `<img alt="" data-post="${x.id}" class="${x.story ? "story" : ""}"${x.thumb ? ` src="${esc(x.thumb)}"` : ""}>`}</span><span>${esc(x.name)}</span></button>`).join("")}</div></div>`;
+      pop.querySelector(".rm-x").onclick = () => pop.remove();
+      pop.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { show = b.dataset.sg; store.set("sheetGalShow", show); draw(); }));
+      pop.querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { pop.remove(); sheetState.cur = b.dataset.sopen; saveSheets(); showSheet(); }));
+      pop.querySelectorAll(".g-fsheet").forEach((el) => {       // the 8 by 11s: their things in place, tiny
+        const s = sheets.find((x) => x.id === el.dataset.sheet); if (!s) return;
+        const L = sheetLayout(s);
+        el.innerHTML = s.cells.map((id, i) => { const t = cellThing(id); if (!t) return ""; const [x, y] = L.at(i);
+          return `<img src="${esc(t.pixel)}" alt="" style="left:${x / PAPER_W * 100}%;top:${y / PAPER_H * 100}%;width:${100 / PAPER_W}%;height:${100 / PAPER_H}%">`; }).join("");
+      });
+      pop.querySelectorAll("img[data-post]:not([src])").forEach(async (im) => {     // a post with no little picture yet: make one
+        const s = sheets.find((x) => x.id === im.dataset.post); if (!s) return;
+        try { const cv = await postPicture(s, 0.1); s.thumb = cv.toDataURL("image/jpeg", 0.8); im.src = s.thumb; saveSheets(); } catch (e) {}
+      });
+    };
+    pop.addEventListener("click", (e) => { if (e.target === pop) pop.remove(); });
+    document.body.appendChild(pop); draw();
+  }
+
   function sheetsToolbar(sh) {
+    $("rm-sgal").addEventListener("click", sheetGallery);
     $("rm-sname").addEventListener("change", (e) => { sh.name = e.target.value.trim() || sh.name; sh.updated = new Date().toISOString(); saveSheets(); showSheet(); });
     $("rm-spick").addEventListener("change", (e) => { sheetState.cur = e.target.value; saveSheets(); showSheet(); });
     $("rm-snew").addEventListener("change", (e) => {
@@ -5551,7 +5582,7 @@
     v.innerHTML = `
       <div class="g-row g-stop">
         <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : " (3 × 4)") : ""}</option>`).join("")}</select>
-        <input id="rm-sname" value="${esc(sh.name)}" aria-label="name">
+        <input id="rm-sname" value="${esc(sh.name)}" aria-label="name"><button type="button" id="rm-sgal" title="all your pages, posts and stories, small">gallery</button>
         <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="post">3 × 4 post</option><option value="story">story (9 × 16)</option></select><button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-sprint">print</button><button type="button" id="rm-spng" title="a picture of the page, 300 dots to an inch">download</button><button type="button" id="rm-sclearpng" title="a PNG with nothing behind the pictures, for printing on tracing paper">see-through png</button><button type="button" id="rm-strace" class="${store.get("tracing", false) ? "on" : ""}" title="see the page on tracing paper">tracing paper</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>

@@ -845,6 +845,13 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .g-galgrid img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid #ddd;image-rendering:pixelated}
 .g-galgrid button:hover img{border-color:#000}
 .g-galgrid span{display:block;font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-lugal .g-lupic{display:flex;align-items:center;justify-content:center;aspect-ratio:3/4;overflow:visible;line-height:0}
+.g-lugal .g-lupic img{width:100%;height:auto;aspect-ratio:3/4;object-fit:fill;image-rendering:auto}
+.g-lugal .g-lupic img.story{width:75%;aspect-ratio:9/16}
+.g-lugal .g-fsheet{width:100%;height:auto;aspect-ratio:8.5/11;overflow:visible;background:#fff;box-shadow:0 0 0 1px #ddd}
+.g-lugal button:hover .g-fsheet{box-shadow:0 0 0 1px #000}
+.g-lugal .g-fsheet img{border:0;aspect-ratio:auto;background:none;max-width:none;max-height:none;image-rendering:pixelated}
+.g-lugal button.on span:last-child{font-weight:bold}
 @media (max-width:700px){.g-galgrid{grid-template-columns:repeat(3,1fr);gap:6px}}
 /* media: books, movies, music */
 .g-media .g-tabs{flex-wrap:wrap}

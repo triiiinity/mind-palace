@@ -24,7 +24,7 @@ const MENU = [
   ["collection", "collection", "rock"],
   ["archive", "archive", "frame"],
   ["grids", "grids", "grids"],
-  ["sheet", "8 by 11", "sheet"],
+  ["sheet", "lineup", "sheet"],
   ["fitness", "fitness", "walk"],
   ["wall", "studio wall", "wall"],
   ["order", "order of operations", "steps"],
