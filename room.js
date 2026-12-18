@@ -5183,11 +5183,12 @@
       const im = await new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = sh.draw; });
       if (im) { c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, cv.width, cv.height); c.imageSmoothingEnabled = true; }
     }
-    if (sh.caption) {
+    if (sh.caption || (sh.titleOn && sh.title)) {
       c.fillStyle = "#777"; c.font = `${Math.round(dpi * 0.09 * Math.max(1, Math.min(paperW(sh), paperH(sh)) / 8.5))}px Helvetica, Arial, sans-serif`; c.textBaseline = "middle";
       const n = sh.cells.filter(Boolean).length, yy = Math.min(paperH(sh) - 0.18, L.y0 + L.bh + (paperH(sh) - L.y0 - L.bh) / 2) * S;
-      c.fillText(`${sh.name}`.toLowerCase(), L.x0 * S, yy);
-      const right = `${n} thing${n === 1 ? "" : "s"} · ${today()}`; c.fillText(right, (L.x0 + L.bw) * S - c.measureText(right).width, yy);
+      const titled = sh.titleOn && sh.title, stamp = `${n} thing${n === 1 ? "" : "s"} · ${today()}`;
+      if (sh.caption) c.fillText(`${sh.name}`.toLowerCase() + (titled ? " · " + stamp : ""), L.x0 * S, yy);
+      const right = titled ? sh.title : sh.caption ? stamp : ""; if (right) c.fillText(right, (L.x0 + L.bw) * S - c.measureText(right).width, yy);
     }
     return cv;
   }
@@ -5199,9 +5200,11 @@
      them, make them bigger or smaller; draw on top; download it.
      ============================================================ */
   const POST_DRAW = 4; let POST_W = 1080, POST_H = 1440;      // 3 × 4 post: 1080 × 1440. story: 1080 × 1920. 4 × 3 (wide, for twitter): 1440 × 1080
-  const postW = (sh) => (sh && sh.wide ? 1440 : 1080), postH = (sh) => (sh && sh.story ? 1920 : sh && sh.wide ? 1080 : 1440), postKind = (sh) => (sh && sh.story ? "story" : sh && sh.wide ? "4 × 3 post" : "3 × 4 post");        // the drawing layer: one drawing pixel = 4 post pixels
+  const postW = (sh) => (sh && sh.poster ? (sh.poster === "wide" ? 3600 : 2400) : sh && sh.wide ? 1440 : 1080), postH = (sh) => (sh && sh.poster ? (sh.poster === "wide" ? 2400 : 3600) : sh && sh.story ? 1920 : sh && sh.wide ? 1080 : 1440), postKind = (sh) => (sh && sh.poster ? "free poster" : sh && sh.story ? "story" : sh && sh.wide ? "4 × 3 post" : "3 × 4 post");        // the drawing layer: one drawing pixel = 4 post pixels
   const newPost = () => ({ id: uid().replace(/[^a-z0-9]/g, ""), format: "post", name: "post " + (sheets.filter((x) => x.format === "post").length + 1), cells: [], items: [],
     bg: "#ffffff", lines: false, snap: true, pics: true, drawOn: true, draw: "", thumb: "", updated: new Date().toISOString() });
+  // free posters (24 × 36, pictures any size): 100 post pixels to an inch, with a 2″ border; downloads at 200 to an inch
+  const postUnit = (sh) => (sh && sh.poster ? 100 : 90), postArea = (sh) => sh && sh.poster ? { x0: 200, y0: 200, w: postW(sh) - 400, h: postH(sh) - 400 } : { x0: 0, y0: 0, w: postW(sh), h: postH(sh) };
   // a grid as a picture (its real proportions), for posts
   const gridImage = (pc, max) => {
     const k = max / Math.max(pc.wIn, pc.hIn), cv = document.createElement("canvas");
@@ -5219,6 +5222,7 @@
     if (it.kind === "grid") { const p = pieces.find((x) => x.id === it.ref); return p ? gridImage(p, 1080) : ""; }
     if (it.kind === "pixel") { const p = pixels.find((x) => x.id === it.ref); return p ? pixelPicture(p) : ""; }
     if (it.kind === "file") return wallFileUrl(it.ref);
+    if (it.kind === "art") { const a = art.find((x) => x.id === it.ref); return a ? (await artUrl(a)) || a.pixel : ""; }
     return it.ref || "";
   };
   const sharp = (it) => it.kind === "pixel" || (it.kind === "thing" && it.show === "pixel");
@@ -5237,7 +5241,7 @@
     c.imageSmoothingEnabled = true;
     if (sh.lines) {
       c.strokeStyle = "rgba(0,0,0,.2)"; c.lineWidth = Math.max(1, scale);
-      const step = 1080 / 12 * scale;
+      const step = postUnit(sh) * scale;
       for (let x = step; x < cv.width - 1; x += step) { c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, cv.height); c.stroke(); }
       for (let y = step; y < cv.height - 1; y += step) { c.beginPath(); c.moveTo(0, Math.round(y) + 0.5); c.lineTo(cv.width, Math.round(y) + 0.5); c.stroke(); }
     }
@@ -5245,9 +5249,39 @@
       const im = await new Promise((ok) => { const m = new Image(); m.onload = () => ok(m); m.onerror = () => ok(null); m.src = sh.draw; });
       if (im) { c.imageSmoothingEnabled = false; c.drawImage(im, 0, 0, cv.width, cv.height); }
     }
+    if (sh.poster && sh.titleOn && sh.title) {
+      const A = postArea(sh); c.fillStyle = "#777"; c.font = `${Math.round(25 * scale)}px Helvetica, Arial, sans-serif`; c.textBaseline = "top"; c.textAlign = "right";
+      c.fillText(sh.title, (A.x0 + A.w) * scale, (A.y0 + A.h + 8) * scale); c.textAlign = "left";
+    }
     cv.skipped = skipped;
     return cv;
   }
+
+  /* zoom on a page or post: − fit + buttons, pinch on the trackpad or ⌘/ctrl + scroll.
+     box = the window you look through (scrolls when zoomed in); redraw(z) draws at that zoom */
+  const sheetZoom = new Map();      // per page, while you're here (not saved)
+  function zoomable(sh, box, redraw) {
+    const get = () => sheetZoom.get(sh.id) || 1;
+    const zoomTo = (z, cx, cy) => {
+      z = Math.max(1, Math.min(12, z)); const old = get(); if (Math.abs(z - old) < 0.001) return;
+      const r = box.getBoundingClientRect(), px = cx == null ? r.width / 2 : cx - r.left, py = cy == null ? r.height / 2 : cy - r.top;
+      const fx = (box.scrollLeft + px) / box.scrollWidth, fy = (box.scrollTop + py) / box.scrollHeight;
+      sheetZoom.set(sh.id, z); redraw();
+      box.scrollLeft = fx * box.scrollWidth - px; box.scrollTop = fy * box.scrollHeight - py;
+      box.classList.toggle("zoomed", z > 1.01);
+      const lab = document.getElementById("rm-szlab"); if (lab) lab.textContent = z > 1.01 ? Math.round(z * 100) + "%" : "";
+    };
+    box.addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); zoomTo(get() * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY); }, { passive: false });
+    document.querySelectorAll("[data-sz]").forEach((b) => b.addEventListener("click", () => { const d = +b.dataset.sz; zoomTo(d ? get() * (d > 0 ? 1.5 : 1 / 1.5) : 1); }));
+    box.classList.toggle("zoomed", get() > 1.01);
+    return get;
+  }
+  const zoomButtons = `<span class="g-tabs g-szoom"><button type="button" data-sz="-1" aria-label="zoom out">−</button><button type="button" data-sz="0" title="see all of it">fit</button><button type="button" data-sz="1" aria-label="zoom in">+</button><span class="rm-why" id="rm-szlab"></span></span>`;
+  const titleControls = (sh) => `<label class="rm-why"><input type="checkbox" id="rm-stitleon"${sh.titleOn ? " checked" : ""}> title</label><input id="rm-stitle" class="g-stitle" value="${esc(sh.title || "")}" placeholder="a few words, bottom right" aria-label="title"${sh.titleOn ? "" : " hidden"}>`;
+  const bindTitle = (sh, redraw, touch) => {
+    $("rm-stitleon").addEventListener("change", (e) => { sh.titleOn = e.target.checked; $("rm-stitle").hidden = !sh.titleOn; if (sh.titleOn) $("rm-stitle").focus(); touch(); redraw(); });
+    $("rm-stitle").addEventListener("input", (e) => { sh.title = e.target.value; touch(); redraw(); });
+  };
 
   function showPost(sh) {
     POST_H = postH(sh); POST_W = postW(sh);
@@ -5256,16 +5290,16 @@
     const src = sheetState.postSrc || "things";
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : x.wide ? " (4 × 3)" : " (3 × 4)") : isPoster(x) ? ` (${x.pw} × ${x.ph})` : ""}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.poster ? (x.poster === "wide" ? " (free 36 × 24)" : " (free 24 × 36)") : x.story ? " (story)" : x.wide ? " (4 × 3)" : " (3 × 4)") : isPoster(x) ? ` (${x.pw} × ${x.ph})` : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name"><button type="button" id="rm-sgal" title="all your pages, posts and stories, small">gallery</button>
-        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="poster">poster 24 × 36 (tall)</option><option value="posterw">poster 36 × 24 (wide)</option><option value="post">3 × 4 post</option><option value="wide">4 × 3 post (wide)</option><option value="story">story (9 × 16)</option></select>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="poster">poster 24 × 36 (tall)</option><option value="posterw">poster 36 × 24 (wide)</option><option value="free">free poster 24 × 36 (tall)</option><option value="freew">free poster 36 × 24 (wide)</option><option value="post">3 × 4 post</option><option value="wide">4 × 3 post (wide)</option><option value="story">story (9 × 16)</option></select>
         <button type="button" id="rm-scopy">copy</button>
-        <button type="button" id="rm-spng" title="${postW(sh)} × ${postH(sh)}${sh.wide ? "" : ", the size Instagram uses"}">download</button>
+        <button type="button" id="rm-spng" title="${sh.poster ? `${postW(sh) * 2} × ${postH(sh) * 2}, 200 dots to an inch (for the print shop)` : `${postW(sh)} × ${postH(sh)}${sh.wide ? "" : ", the size Instagram uses"}`}">download</button>
         <button type="button" id="rm-pboth" title="two files: one with your collection things as photos, one as pixels">download both</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
       <div class="g-row g-slayers">
-        <label class="rm-why">squares across <select id="rm-pacross">${[4, 6, 8, 10, 12, 15, 18, 20, 24, 30, 36].map((n) => `<option${n === (sh.across || 4) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="rm-why">squares across <select id="rm-pacross">${[...new Set([4, 6, 8, 10, 12, 15, 18, 20, 24, 30, 32, 36, sh.across || 4])].sort((a, b) => a - b).map((n) => `<option${n === (sh.across || 4) ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <button type="button" id="rm-pall" title="every thing in your collection, tiny, in order, each in its own square">add all my things</button>
         <span class="g-tabs"><span class="rm-why">collection as</span><button type="button" data-pall="photo" class="${(sh.show || "photo") === "photo" ? "on" : ""}">photo</button><button type="button" data-pall="pixel" class="${sh.show === "pixel" ? "on" : ""}">pixel</button></span>
         <label class="rm-why">background <input type="color" id="rm-pbg" value="${esc(sh.bg || "#ffffff")}"></label>
@@ -5274,6 +5308,7 @@
         <label><input type="checkbox" id="rm-slines"${sh.lines ? " checked" : ""}> grid</label>
         <label><input type="checkbox" id="rm-sdrawon"${sh.drawOn !== false ? " checked" : ""}> drawing</label>
         <label class="rm-why"><input type="checkbox" id="rm-psnap"${sh.snap !== false ? " checked" : ""}> line up</label>
+        ${sh.poster ? titleControls(sh) : ""}${zoomButtons}
         <span class="g-tabs"><button type="button" data-smode="arrange">arrange</button><button type="button" data-smode="draw">draw</button></span>
         <span class="rm-why" id="rm-scount"></span>
       </div>
@@ -5285,17 +5320,18 @@
       </div>
       <div class="g-row g-psel" id="rm-psel"></div>
       <div class="g-swork">
-        <div class="g-post" id="rm-post"><div class="g-plines"></div></div>
+        <div class="g-zoombox" id="rm-pzoom"><div class="g-post" id="rm-post"><div class="g-plines"></div><div class="g-pborder" ${sh.poster ? "" : "hidden"}></div><span class="g-ptitle" hidden></span></div></div>
         <div class="g-sside">
-          <div class="g-row g-tabs g-stags">${[["things", "collection"], ["grids", "grids"], ["pixel", "pixel art"], ["saved", "saved pictures"]].map(([k, l]) => `<button type="button" data-psrc="${k}"${k === src ? ' class="on"' : ""}>${l}</button>`).join("")}<label class="g-upload">a picture<input type="file" accept="image/*" multiple hidden id="rm-pfile"></label></div>
+          <div class="g-row g-tabs g-stags">${[["things", "collection"], ["art", "archive"], ["grids", "grids"], ["pixel", "pixel art"], ["saved", "saved pictures"]].map(([k, l]) => `<button type="button" data-psrc="${k}"${k === src ? ' class="on"' : ""}>${l}</button>`).join("")}<label class="g-upload">a picture<input type="file" accept="image/*" multiple hidden id="rm-pfile"></label></div>
           <div class="g-sthings g-psrc" id="rm-psrc"></div>
           <p class="rm-why">drag a picture onto the post, or tap it to put it in the middle. drag to move, the corner to make bigger or smaller.</p>
         </div>
         <div class="g-sswatch" id="rm-sswatch" hidden></div>
       </div>`;
     const post = $("rm-post");
-    let S = 1;          // screen pixels per post pixel
-    const snapTo = (n) => sh.snap !== false ? Math.round(n / 45) * 45 : Math.round(n);
+    let S = 1, zoomOf = null;          // screen pixels per post pixel
+    const half = postUnit(sh) / 2, A = postArea(sh);
+    const snapTo = (n) => sh.snap !== false ? Math.round(n / half) * half : Math.round(n);
     const touch = () => { sh.updated = new Date().toISOString(); saveSheets(); thumbSoon(); $("rm-scount").textContent = `${sh.items.length} picture${sh.items.length === 1 ? "" : "s"} · saved ✓`; };
     let thumbT = 0;
     const thumbSoon = () => { clearTimeout(thumbT); thumbT = setTimeout(async () => { try { const cv = await postPicture(sh, 0.1); sh.thumb = cv.toDataURL("image/jpeg", 0.8); saveSheets(); } catch (e) {} }, 1500); };
@@ -5316,10 +5352,16 @@
     };
     const drawAll = () => {
       const avail = Math.min($("rm-view").clientWidth - (window.innerWidth >= 1100 ? 22 * G : 0), Math.max(12 * G, (window.innerHeight - 6 * G) * POST_W / POST_H));
-      const w = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2));     // stays 3 × 4 and on the grid
+      const w0 = Math.max(9 * G, Math.floor(avail / (3 * G / 2)) * (3 * G / 2)), w = w0 * (zoomOf ? zoomOf() : 1);     // stays 3 × 4 and on the grid
       S = w / POST_W;
+      const zb = $("rm-pzoom"); zb.style.width = w0 + "px"; zb.style.height = w0 * POST_H / POST_W + "px";
       post.style.width = w + "px"; post.style.height = w * POST_H / POST_W + "px"; post.style.background = sh.bg || "#fff";
-      post.style.setProperty("--pstep", w * 90 / POST_W + "px");
+      post.style.setProperty("--pstep", w * postUnit(sh) / POST_W + "px");
+      if (sh.poster) {
+        const b = post.querySelector(".g-pborder"); Object.assign(b.style, { left: A.x0 * S + "px", top: A.y0 * S + "px", width: A.w * S + "px", height: A.h * S + "px" });
+        const t = post.querySelector(".g-ptitle"); t.hidden = !(sh.titleOn && sh.title); t.textContent = sh.title || "";
+        Object.assign(t.style, { right: (POST_W - A.x0 - A.w) * S + "px", top: (A.y0 + A.h + 8) * S + "px", fontSize: Math.max(6, 25 * S) + "px" });
+      }
       post.classList.toggle("lines", !!sh.lines); post.classList.toggle("nopics", sh.pics === false);
       dcv.style.display = sh.drawOn === false ? "none" : "";
       els.forEach((el, id) => { if (!sh.items.some((i) => i.id === id)) { el.remove(); els.delete(id); } });
@@ -5339,7 +5381,7 @@
         const k = b.dataset.ps, i = sh.items.indexOf(sel);
         if (k === "front") { sh.items.splice(i, 1); sh.items.push(sel); }
         else if (k === "back") { sh.items.splice(i, 1); sh.items.unshift(sel); }
-        else if (k === "copy") { const c = { ...sel, id: uid(), x: sel.x + 45, y: sel.y + 45 }; sh.items.push(c); sel = c; }
+        else if (k === "copy") { const c = { ...sel, id: uid(), x: sel.x + half, y: sel.y + half }; sh.items.push(c); sel = c; }
         else if (k === "show") { sel.show = sel.show === "pixel" ? "photo" : "pixel"; const el = els.get(sel.id); if (el) { el.remove(); els.delete(sel.id); } }
         else if (k === "fill") { const ar = sel.w / sel.h; sel.x = 0; sel.w = POST_W; sel.h = Math.round(POST_W / ar); }
         else if (k === "center") { sel.x = Math.round((POST_W - sel.w) / 2); sel.y = Math.round((POST_H - sel.h) / 2); }
@@ -5349,23 +5391,25 @@
     };
     const ratioOf = (s) => new Promise((ok) => { if (!s) return ok(1); const m = new Image(); m.referrerPolicy = "no-referrer"; m.onload = () => ok(m.naturalWidth / m.naturalHeight || 1); m.onerror = () => ok(1); m.src = s; });
     const add = async (it, at) => {
-      const ar = await ratioOf(await postItemSrc(it)), w = it.kind === "thing" ? 360 : 540, h = Math.round(w / ar);
+      const ar = await ratioOf(await postItemSrc(it)), w = sh.poster ? (it.kind === "thing" ? 100 : 300) : it.kind === "thing" ? 360 : 540, h = Math.round(w / ar);
       if (!at && it.kind === "thing") {      // clicked, not dragged: the next empty square, in order
-        const n = sh.across || 4, cell = POST_W / n, rows = Math.floor(POST_H / cell), used = new Set(sh.items.map((x) => x.slot).filter((x) => x != null));
+        const n = sh.across || 4, cell = A.w / n, rows = Math.floor(A.h / cell), used = new Set(sh.items.map((x) => x.slot).filter((x) => x != null));
         let slot = 0; while (used.has(slot) && slot < n * rows) slot++;
         if (slot < n * rows) {
           const k = Math.min(cell / (ar >= 1 ? 1 : 1 / ar), cell), ww = Math.round(ar >= 1 ? k : k * ar), hh = Math.round(ar >= 1 ? k / ar : k);
-          const full = { id: uid(), show: sh.show || "photo", ...it, slot, w: ww, h: hh, x: Math.round((slot % n) * cell + (cell - ww) / 2), y: Math.round(Math.floor(slot / n) * cell + (cell - hh) / 2) };
+          const full = { id: uid(), show: sh.show || "photo", ...it, slot, w: ww, h: hh, x: Math.round(A.x0 + (slot % n) * cell + (cell - ww) / 2), y: Math.round(A.y0 + Math.floor(slot / n) * cell + (cell - hh) / 2) };
           sh.items.push(full); sel = full; touch(); drawAll(); return;
         }
       }
-      const cx = at ? at[0] : POST_W / 2, cy = at ? at[1] : POST_H / 2;
+      const nudge = at ? 0 : (sh.items.length % 6) * half * 2;      // tapped twice: don't land exactly on the last one
+      const cx = at ? at[0] : POST_W / 2 + nudge, cy = at ? at[1] : POST_H / 2 + nudge;
       const full = { id: uid(), show: sh.show || "photo", ...it, w, h, x: snapTo(cx - w / 2), y: snapTo(cy - h / 2) };
       sh.items.push(full); sel = full; touch(); drawAll();
     };
 
     /* ---- where pictures come from ---- */
     const sources = (k) => k === "things" ? things.map((t) => ({ kind: "thing", ref: t.id, thumb: t.pixel, px: true, title: t.title }))
+      : k === "art" ? art.slice().sort((a, b) => String(a.acc || "").localeCompare(String(b.acc || ""))).map((a) => ({ kind: "art", ref: a.id, thumb: a.pixel, px: true, title: a.title || "" }))
       : k === "grids" ? pieces.map((p) => ({ kind: "grid", ref: p.id, thumb: gridThumb(p), title: p.name }))
       : k === "pixel" ? pixels.map((p) => ({ kind: "pixel", ref: p.id, thumb: pixelPicture(p), px: true, title: p.name }))
       : collection.filter((w) => w.img || w.thumb).slice().reverse().map((w) => ({ kind: "pic", ref: w.img || w.thumb, thumb: w.thumb || w.img, title: w.title || "" }));
@@ -5404,7 +5448,7 @@
     post.addEventListener("pointermove", (e) => {
       if (!act) return;
       const dx = (e.clientX - act.x) / S, dy = (e.clientY - act.y) / S, it = act.it; act.moved = true; if (Math.abs(dx) + Math.abs(dy) > 4) it.slot = null;
-      if (act.size) { it.w = Math.max(45, snapTo(act.iw + dx)); it.h = Math.max(10, Math.round(it.w * act.ih / act.iw)); }
+      if (act.size) { it.w = Math.max(half, snapTo(act.iw + dx)); it.h = Math.max(10, Math.round(it.w * act.ih / act.iw)); }
       else { it.x = snapTo(act.ix + dx); it.y = snapTo(act.iy + dy); }
       drawItem(it);
     });
@@ -5417,7 +5461,7 @@
       if (!sel) return;
       if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); sh.items = sh.items.filter((i) => i !== sel); sel = null; touch(); drawAll(); return; }
       const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (mv) { e.preventDefault(); const st = sh.snap !== false ? 45 : (e.shiftKey ? 10 : 1); sel.x += mv[0] * st; sel.y += mv[1] * st; drawItem(sel); touch(); }
+      if (mv) { e.preventDefault(); const st = sh.snap !== false ? half : (e.shiftKey ? 10 : 1); sel.x += mv[0] * st; sel.y += mv[1] * st; drawItem(sel); touch(); }
     };
     document.addEventListener("keydown", keys);
 
@@ -5466,27 +5510,27 @@
     $("rm-pall").addEventListener("click", async () => {
       const here = new Set(sh.items.filter((x) => x.kind === "thing").map((x) => x.ref)), todo = things.filter((t) => !here.has(t.id));
       const total = todo.length + sh.items.filter((x) => x.slot != null).length;
-      let n = 4; while (n < 60 && n * Math.floor(POST_H / (POST_W / n)) < total) n++;      // small enough squares that everything fits
+      let n = sh.poster ? Math.max(sh.across || 4, 4) : 4; while (n < 60 && n * Math.floor(A.h / (A.w / n)) < total) n++;      // small enough squares that everything fits
       sh.across = n; showPost(sh);
-      const cell = POST_W / n, used = new Set(sh.items.map((x) => x.slot).filter((x) => x != null)); let slot = 0;
+      const cell = A.w / n, used = new Set(sh.items.map((x) => x.slot).filter((x) => x != null)); let slot = 0;
       for (const t of todo) {
         while (used.has(slot)) slot++; used.add(slot);
-        sh.items.push({ id: uid(), kind: "thing", ref: t.id, show: sh.show || "photo", slot, w: Math.round(cell), h: Math.round(cell), x: Math.round((slot % n) * cell), y: Math.round(Math.floor(slot / n) * cell) });
+        sh.items.push({ id: uid(), kind: "thing", ref: t.id, show: sh.show || "photo", slot, w: Math.round(cell), h: Math.round(cell), x: Math.round(A.x0 + (slot % n) * cell), y: Math.round(A.y0 + Math.floor(slot / n) * cell) });
       }
       relayout(); touch(); showPost(sh);
     });
-    const relayout = () => { const n = sh.across || 4, cell = POST_W / n, rows = Math.floor(POST_H / cell);
+    const relayout = () => { const n = sh.across || 4, cell = A.w / n, rows = Math.floor(A.h / cell);
       sh.items.filter((x) => x.slot != null).sort((a, b) => a.slot - b.slot).forEach((x, i) => {
         if (i >= n * rows) { x.slot = null; return; }
         x.slot = i; const ar = x.w / x.h, k = cell, ww = Math.round(ar >= 1 ? k : k * ar), hh = Math.round(ar >= 1 ? k / ar : k);
-        x.w = ww; x.h = hh; x.x = Math.round((i % n) * cell + (cell - ww) / 2); x.y = Math.round(Math.floor(i / n) * cell + (cell - hh) / 2);
+        x.w = ww; x.h = hh; x.x = Math.round(A.x0 + (i % n) * cell + (cell - ww) / 2); x.y = Math.round(A.y0 + Math.floor(i / n) * cell + (cell - hh) / 2);
       }); };
     $("rm-pacross").addEventListener("change", (e) => {
-      sh.across = +e.target.value; const n = sh.across, cell = POST_W / n, rows = Math.floor(POST_H / cell);
+      sh.across = +e.target.value; const n = sh.across, cell = A.w / n, rows = Math.floor(A.h / cell);
       sh.items.filter((x) => x.slot != null).sort((a, b) => a.slot - b.slot).forEach((x, i) => {
         if (i >= n * rows) { x.slot = null; return; }
         x.slot = i; const ar = x.w / x.h, k = cell, ww = Math.round(ar >= 1 ? k : k * ar), hh = Math.round(ar >= 1 ? k / ar : k);
-        x.w = ww; x.h = hh; x.x = Math.round((i % n) * cell + (cell - ww) / 2); x.y = Math.round(Math.floor(i / n) * cell + (cell - hh) / 2);
+        x.w = ww; x.h = hh; x.x = Math.round(A.x0 + (i % n) * cell + (cell - ww) / 2); x.y = Math.round(A.y0 + Math.floor(i / n) * cell + (cell - hh) / 2);
       });
       touch(); drawAll();
     });
@@ -5503,7 +5547,7 @@
       const base = (sh.name || "post").replace(/[^a-z0-9 _-]+/gi, "").trim().replace(/\s+/g, "-");
       for (const how of ["photo", "pixel"]) {
         const copy = { ...sh, items: sh.items.map((it) => (it.kind === "thing" ? { ...it, show: how } : it)) };
-        const cv = await postPicture(copy, 1), b = await canvasBlob(cv);
+        const cv = await postPicture(copy, sh.poster ? 2 : 1), b = await canvasBlob(cv);
         if (!b) { $("rm-scount").textContent = "one of the pictures is from a site that won't let it be saved into a download. take it off and try again."; break; }
         const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = base + "-" + how + ".png"; a.click();
         await new Promise((r) => setTimeout(r, 400));
@@ -5513,7 +5557,7 @@
     $("rm-spng").addEventListener("click", async (e) => {
       sh.savedAt = new Date().toISOString(); saveSheets();
       e.target.textContent = "making…";
-      const cv = await postPicture(sh, 1);
+      const cv = await postPicture(sh, sh.poster ? 2 : 1);
       cv.toBlob((b) => {
         e.target.textContent = "download";
         if (!b) { $("rm-scount").textContent = "one of the pictures is from a site that won't let it be saved into a download. take it off and try again."; return; }
@@ -5522,6 +5566,8 @@
       }, "image/png");
     });
 
+    zoomOf = zoomable(sh, $("rm-pzoom"), () => drawAll());
+    if (sh.poster) bindTitle(sh, () => drawAll(), touch);
     drawSrc(src); markMode(); drawAll();
     window.onresize = () => { if (root.dataset.page === "sheet" && document.getElementById("rm-post")) { clearTimeout(showPost.rt); showPost.rt = setTimeout(drawAll, 150); } };
   }
@@ -5531,14 +5577,14 @@
   function sheetGallery() {
     const pop = document.createElement("div"); pop.className = "g-savepop g-gridgal";
     let show = store.get("sheetGalShow", "all");
-    const kindOf = (x) => (x.format !== "post" ? (isPoster(x) ? "poster" : "page") : x.story ? "story" : x.wide ? "wide" : "post");
+    const kindOf = (x) => (x.format !== "post" ? (isPoster(x) ? "poster" : "page") : x.poster ? "poster" : x.story ? "story" : x.wide ? "wide" : "post");
     const draw = () => {
       const list = sheets.slice().reverse().filter((x) => show === "all" || kindOf(x) === show);
       const tab = (k, l) => `<button type="button" data-sg="${k}" class="${show === k ? "on" : ""}">${l}</button>`;
       pop.innerHTML = `<div class="g-savebox g-galbox"><button type="button" class="rm-x" aria-label="close">×</button>
         <p class="g-row g-tabs"><span class="rm-why">${list.length}</span>${tab("all", "all")}${tab("page", "8 by 11s")}${tab("post", "3 × 4 posts")}${tab("wide", "4 × 3 posts")}${tab("story", "stories")}${tab("poster", "posters")}</p>
         ${list.length ? "" : `<p class="rm-why">none yet.</p>`}
-        <div class="g-galgrid g-lugal">${list.map((x) => `<button type="button" data-sopen="${x.id}" title="${esc(x.name)}" class="${x.id === sheetState.cur ? "on" : ""}"><span class="g-lupic">${x.format !== "post" ? `<span class="g-fsheet" data-sheet="${x.id}" style="aspect-ratio:${paperW(x)}/${paperH(x)}${paperW(x) / paperH(x) < 0.75 ? ";width:auto;height:100%" : ""}"></span>` : `<img alt="" data-post="${x.id}" class="${x.story ? "story" : x.wide ? "wide" : ""}"${x.thumb ? ` src="${esc(x.thumb)}"` : ""}>`}</span><span>${esc(x.name)}</span></button>`).join("")}</div></div>`;
+        <div class="g-galgrid g-lugal">${list.map((x) => `<button type="button" data-sopen="${x.id}" title="${esc(x.name)}" class="${x.id === sheetState.cur ? "on" : ""}"><span class="g-lupic">${x.format !== "post" ? `<span class="g-fsheet" data-sheet="${x.id}" style="aspect-ratio:${paperW(x)}/${paperH(x)}${paperW(x) / paperH(x) < 0.75 ? ";width:auto;height:100%" : ""}"></span>` : `<img alt="" data-post="${x.id}" class="${x.poster ? (x.poster === "wide" ? "pwide" : "ptall") : x.story ? "story" : x.wide ? "wide" : ""}"${x.thumb ? ` src="${esc(x.thumb)}"` : ""}>`}</span><span>${esc(x.name)}</span></button>`).join("")}</div></div>`;
       pop.querySelector(".rm-x").onclick = () => pop.remove();
       pop.querySelectorAll("[data-sg]").forEach((b) => (b.onclick = () => { show = b.dataset.sg; store.set("sheetGalShow", show); draw(); }));
       pop.querySelectorAll("[data-sopen]").forEach((b) => (b.onclick = () => { pop.remove(); sheetState.cur = b.dataset.sopen; saveSheets(); showSheet(); }));
@@ -5565,6 +5611,7 @@
       const f = e.target.value; if (!f) return;
       let s2;
       if (f === "post") s2 = newPost();
+      else if (f === "free" || f === "freew") { s2 = newPost(); s2.poster = f === "free" ? "tall" : "wide"; s2.across = f === "free" ? 20 : 32; s2.name = "free poster " + (sheets.filter((x) => x.poster).length + 1); }
       else if (f === "wide") { s2 = newPost(); s2.wide = true; s2.name = "wide post " + (sheets.filter((x) => x.wide).length + 1); }
       else if (f === "story") { s2 = newPost(); s2.story = true; s2.name = "story " + (sheets.filter((x) => x.story).length + 1); }
       else if (f === "poster" || f === "posterw") { s2 = newSheet(); const w = f === "poster"; Object.assign(s2, { pw: w ? 24 : 36, ph: w ? 36 : 24, cols: w ? 20 : 32, rows: w ? 32 : 20, name: "poster " + (sheets.filter(isPoster).length + 1) }); s2.cells = Array(640).fill(""); }      // 2″ border all round
@@ -5587,9 +5634,9 @@
     const hasRocks = things.some(isRock) && !tags.includes("rocks");
     v.innerHTML = `
       <div class="g-row g-stop">
-        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.story ? " (story)" : x.wide ? " (4 × 3)" : " (3 × 4)") : isPoster(x) ? ` (${x.pw} × ${x.ph})` : ""}</option>`).join("")}</select>
+        <select id="rm-spick" aria-label="your pages and posts">${sheets.map((x) => `<option value="${x.id}"${x.id === sh.id ? " selected" : ""}>${esc(x.name)}${x.format === "post" ? (x.poster ? (x.poster === "wide" ? " (free 36 × 24)" : " (free 24 × 36)") : x.story ? " (story)" : x.wide ? " (4 × 3)" : " (3 × 4)") : isPoster(x) ? ` (${x.pw} × ${x.ph})` : ""}</option>`).join("")}</select>
         <input id="rm-sname" value="${esc(sh.name)}" aria-label="name"><button type="button" id="rm-sgal" title="all your pages, posts and stories, small">gallery</button>
-        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="poster">poster 24 × 36 (tall)</option><option value="posterw">poster 36 × 24 (wide)</option><option value="post">3 × 4 post</option><option value="wide">4 × 3 post (wide)</option><option value="story">story (9 × 16)</option></select><button type="button" id="rm-scopy">copy</button>
+        <select id="rm-snew" aria-label="make a new one"><option value="">new…</option><option value="letter">8 by 11 page</option><option value="poster">poster 24 × 36 (tall)</option><option value="posterw">poster 36 × 24 (wide)</option><option value="free">free poster 24 × 36 (tall)</option><option value="freew">free poster 36 × 24 (wide)</option><option value="post">3 × 4 post</option><option value="wide">4 × 3 post (wide)</option><option value="story">story (9 × 16)</option></select><button type="button" id="rm-scopy">copy</button>
         <button type="button" id="rm-sprint"${isPoster(sh) ? " hidden" : ""}>print</button><button type="button" id="rm-spng" title="${isPoster(sh) ? "a picture of the poster, 200 dots to an inch (for the print shop)" : "a picture of the page, 300 dots to an inch"}">download</button><button type="button" id="rm-sclearpng" title="a PNG with nothing behind the pictures, for printing on tracing paper">see-through png</button><button type="button" id="rm-strace" class="${store.get("tracing", false) ? "on" : ""}" title="see the page on tracing paper">tracing paper</button>
         <button type="button" id="rm-sdel" class="rm-why">delete</button>
       </div>
@@ -5599,6 +5646,7 @@
         <select id="rm-sgap" aria-label="space between squares">${[[0, "touching"], [0.125, "⅛″ apart"], [0.25, "¼″ apart"], [0.5, "½″ apart"]].map(([g, l]) => `<option value="${g}"${sh.gap === g ? " selected" : ""}>${l}</option>`).join("")}</select>
         <span class="g-tabs"><button type="button" data-sshow="photo">photo</button><button type="button" data-sshow="pixel">pixel</button></span>
         <label class="rm-why"><input type="checkbox" id="rm-scap"${sh.caption ? " checked" : ""}> name + date</label>
+        ${titleControls(sh)}${zoomButtons}
         <span class="rm-why" id="rm-scount"></span>
       </div>
       <div class="g-row g-slayers">
@@ -5615,7 +5663,7 @@
         <button type="button" id="rm-sundo">undo</button><button type="button" id="rm-sdclear" class="rm-why">clear drawing</button>
       </div>
       <div class="g-swork">
-        <div class="g-paper" id="rm-paper"></div>
+        <div class="g-zoombox" id="rm-szoom"><div class="g-paper" id="rm-paper"></div></div>
         <div class="g-sside">
           <div class="g-row g-tabs g-stags"><button type="button" data-stag="">all</button>${hasRocks ? `<button type="button" data-stag="rocks">rocks</button>` : ""}${tags.map((t) => `<button type="button" data-stag="${esc(t)}">${esc(t)}</button>`).join("")}<button type="button" data-stag=":unused">not on a sheet yet</button><button type="button" data-stag=":grids">grids</button></div>
           <div class="g-row"><button type="button" id="rm-sfill">fill the empty squares with these</button><button type="button" id="rm-sclear" class="rm-why">empty the page</button></div>
@@ -5641,14 +5689,18 @@
     const srcOf = async (t) => { const k = t.id + sh.show; if (!srcCache.has(k)) srcCache.set(k, await thingSrc(t, sh.show)); return srcCache.get(k); };
 
     /* ---- the paper ---- */
+    let zoomOf = null;
     const drawPaper = () => {
       const wide = window.innerWidth >= 1100, avail = $("rm-view").clientWidth - (wide ? 22 * G : 0);
-      const step = isPoster(sh) ? G / 4 : G / 2, inch = Math.max(isPoster(sh) ? G / 4 : G, Math.min(3 * G, Math.floor(avail / paperW(sh) / step) * step));   // a whole number of half (or quarter) squares
+      const fitW = isPoster(sh) ? Math.min(avail / paperW(sh), (window.innerHeight - 6 * G) / paperH(sh)) : avail / paperW(sh);   // a poster fits on the screen; zoom in to work on part of it
+      const step = isPoster(sh) ? G / 4 : G / 2, inch0 = Math.max(isPoster(sh) ? G / 4 : G, Math.min(3 * G, Math.floor(fitW / step) * step));   // a whole number of half (or quarter) squares
+      const inch = inch0 * (zoomOf ? zoomOf() : 1);
+      const zb = $("rm-szoom"); zb.style.width = paperW(sh) * inch0 + "px"; zb.style.height = paperH(sh) * inch0 + "px";
       const L = sheetLayout(sh);
       paper.style.width = paperW(sh) * inch + "px"; paper.style.height = paperH(sh) * inch + "px";
       paper.classList.toggle("lines", !!sh.lines); paper.classList.toggle("pixel", sh.show === "pixel");
       paper.innerHTML = sh.cells.map((id, i) => { const [x, y] = L.at(i); return `<i data-i="${i}" style="left:${x * inch}px;top:${y * inch}px;width:${inch}px;height:${inch}px"${id ? ' draggable="true"' : ""}></i>`; }).join("")
-        + (sh.caption ? `<span class="g-scap" style="left:${L.x0 * inch}px;width:${L.bw * inch}px;top:${Math.min(paperH(sh) - 0.25, L.y0 + L.bh + 0.05) * inch}px"><b>${esc(sh.name)}</b><span>${sh.cells.filter(Boolean).length} things · ${today()}</span></span>` : "");
+        + ((sh.caption || (sh.titleOn && sh.title)) ? `<span class="g-scap" style="left:${L.x0 * inch}px;width:${L.bw * inch}px;top:${Math.min(paperH(sh) - 0.25, L.y0 + L.bh + 0.05) * inch}px;font-size:${Math.max(6, Math.min(16, inch * 0.09 * Math.max(1, Math.min(paperW(sh), paperH(sh)) / 8.5)))}px"><b>${sh.caption ? esc(sh.name) + (sh.titleOn && sh.title ? ` · ${sh.cells.filter(Boolean).length} things · ${today()}` : "") : ""}</b><span>${sh.titleOn && sh.title ? `<i class="g-stitletext">${esc(sh.title)}</i>` : sh.caption ? `${sh.cells.filter(Boolean).length} things · ${today()}` : ""}</span></span>` : "");
       sh.cells.forEach((id, i) => fillCell(i));
       paper.classList.toggle("nopics", sh.pics === false);
       dcv.style.display = sh.drawOn === false ? "none" : "";
@@ -5739,6 +5791,8 @@
     });
     const clr = $("rm-sclear");
     clr.addEventListener("click", () => { if (!confirmTwice(clr, "empty it?")) return; sh.cells = sh.cells.map(() => ""); touch(); drawPaper(); drawThings(); });
+    zoomOf = zoomable(sh, $("rm-szoom"), () => drawPaper());
+    bindTitle(sh, () => drawPaper(), touch);
     sheetsToolbar(sh);
 
     /* ---- print (real size) and download ---- */
@@ -6352,7 +6406,7 @@
     // on the right: just the pictures you've saved (saved grids and pictures, posts and stories), newest on top
     const saved = [
       ...collection.filter((w) => w.img || w.thumb).map((w) => ({ at: w.at || w.saved || "", src: w.img || w.thumb, name: w.title || "untitled", px: w.kind === "grid", go: () => { location.hash = "#bin"; } })),
-      ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => ({ at: x.savedAt || x.updated || "", src: x.thumb, name: x.name + (x.story ? " · story" : x.wide ? " · wide post" : " · post"), go: () => { sheetState.cur = x.id; saveSheets(); location.hash = "#sheet"; } })),
+      ...sheets.filter((x) => x.format === "post" && x.thumb).map((x) => ({ at: x.savedAt || x.updated || "", src: x.thumb, name: x.name + (x.poster ? " · poster" : x.story ? " · story" : x.wide ? " · wide post" : " · post"), go: () => { sheetState.cur = x.id; saveSheets(); location.hash = "#sheet"; } })),
     ].filter((x) => x.at).sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 60);
     $("rm-fsaved").innerHTML = saved.length ? `<p class="rm-why">saved</p>` + saved.map((x, i) => `<button type="button" data-sv="${i}" title="${esc(x.name)}"><img src="${esc(x.src)}" alt="" class="${x.px ? "px" : ""}" loading="lazy" referrerpolicy="no-referrer"><span>${esc(x.name)}</span></button>`).join("") : "";
     $("rm-fsaved").addEventListener("click", (e) => { const b = e.target.closest("[data-sv]"); if (b) saved[+b.dataset.sv].go(); });

@@ -937,3 +937,15 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
   .g-ltlabel { display: block; width: auto; }
   .g-ltside { flex-basis: 100%; }
 }
+
+/* lineup: zoom window, poster border, title */
+.g-zoombox{position:relative;flex:none;overflow:visible}
+.g-zoombox.zoomed{overflow:auto;box-shadow:0 0 0 1px #bbb;overscroll-behavior:contain}
+.g-zoombox.zoomed>.g-paper,.g-zoombox.zoomed>.g-post{box-shadow:none}
+.g-szoom button{min-width:var(--g)}
+.g-post .g-pborder{position:absolute;pointer-events:none;z-index:999;outline:1px dashed rgba(0,0,0,.18)}
+.g-post .g-ptitle{position:absolute;z-index:999;pointer-events:none;color:#777;white-space:nowrap;line-height:1}
+input.g-stitle#rm-stitle{width:calc(var(--g) * 7);text-align:left;max-width:60vw;font-size:12px;color:#555}
+.g-scap .g-stitletext{font-style:normal;text-transform:none}
+.g-lugal .g-lupic img.ptall{width:auto;height:100%;aspect-ratio:2/3}
+.g-lugal .g-lupic img.pwide{aspect-ratio:3/2}

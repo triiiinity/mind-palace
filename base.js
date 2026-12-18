@@ -211,7 +211,7 @@ function startGrid() {
   layer.style.setProperty("--grid", GRID_SIZE + "px");
   document.body.appendChild(layer);
   let timer = null, raf = null;
-  const BUSY = "a, button, input, textarea, select, label, canvas, img, pre, summary, [contenteditable], .rm-tile, .rm-panel, #lightbox, .rm-cpop, .g-board, .rm-spread, .g-wall";
+  const BUSY = "a, button, input, textarea, select, label, canvas, img, pre, summary, [contenteditable], .rm-tile, .rm-panel, #lightbox, .rm-cpop, .g-board, .rm-spread, .g-wall, .g-paper, .g-post, .g-sthings";
   document.addEventListener("click", (e) => {
     if (e.target.closest && e.target.closest(BUSY)) return;
     if (window.getSelection && String(window.getSelection())) return;      // selecting text isn't a click on the white
