@@ -942,6 +942,8 @@ html.grid-always .room label.g-upload:hover { background: var(--tone-dark); }
 .room .g-lttestrow input#rm-ftest { flex: 1 1 calc(var(--g) * 10); max-width: calc(var(--g) * 24); }
 .g-lttest { margin: var(--g) 0 0; min-height: var(--g); line-height: 0; }
 .g-lttest canvas { display: block; max-width: 100%; }
+.g-ltsize { display: inline-flex; align-items: center; gap: 8px; }
+.g-ltsize input[type=range] { width: calc(var(--g) * 5); }
 @media (max-width: 900px) {
   .g-ltwork { grid-template-columns: 1fr; }
   .g-ltboard { order: -1; margin-bottom: var(--g); }

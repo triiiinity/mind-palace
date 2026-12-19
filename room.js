@@ -7230,7 +7230,7 @@
     ...["Ballet", "Pinyon Script", "Great Vibes", "Monsieur La Doulaise", "Pacifico", "Lobster", "Caveat", "Permanent Marker", "UnifrakturMaguntia", "Abril Fatface", "Bodoni Moda", "Playfair Display",
       "Cinzel Decorative", "Shrikhand", "Rye", "Monoton", "Bungee Shade", "Fredericka the Great", "Rubik Puddles", "Major Mono Display", "Silkscreen", "Press Start 2P", "Special Elite"].map((n) => [n, `"${n}", serif`, true])];
   let fontState = store.get("fontState", {});
-  fontState = { cur: "", ch: "A", tool: "pen", size: 14, px: 16, guide: true, guideA: 0.25, guideS: 1, face: "Helvetica", lines: true, fill: true, test: "the quick brown fox jumps over the lazy dog", ...fontState };
+  fontState = { cur: "", ch: "A", tool: "pen", size: 14, px: 16, guide: true, guideA: 0.25, guideS: 1, face: "Helvetica", lines: true, fill: true, testSize: 5, test: "the quick brown fox jumps over the lazy dog", ...fontState };
   if (["sans", "serif", "mono", "round"].includes(fontState.face)) fontState.face = "Helvetica";
   const saveFonts = () => { store.set("fonts", fonts); store.set("fontState", fontState); cloudSoon(); };
   const keepState = () => store.set("fontState", fontState);
@@ -7420,7 +7420,7 @@
           <div class="g-row g-ltgap"><label><input type="checkbox" id="rm-flines"${fontState.lines ? " checked" : ""}> lines</label></div>
         </div>
       </div>
-      <div class="g-row g-lttestrow"><input id="rm-ftest" value="${esc(fontState.test)}" aria-label="type to try your letters" spellcheck="false"><button type="button" id="rm-ftestpng">download picture</button></div>
+      <div class="g-row g-lttestrow"><input id="rm-ftest" value="${esc(fontState.test)}" aria-label="type to try your letters" spellcheck="false"><span class="g-ltsize"><span class="rm-why">size</span><input type="range" id="rm-ftestsize" min="2" max="16" value="${fontState.testSize}" aria-label="how big the letters are"></span><button type="button" id="rm-ftestpng">download picture</button></div>
       <div class="g-lttest"><canvas id="rm-ftestcv"></canvas></div>
       <div class="g-row"><span class="rm-why">gray = not drawn yet</span><label class="rm-why"><input type="checkbox" id="rm-ffill"${fontState.fill ? " checked" : ""}> put the font behind's letters in the font file for those</label></div>`;
 
@@ -7740,12 +7740,13 @@
       return cv;
     }
     async function drawTest() {
-      const run = ++testRun, k = (G * 2) / EM, pic = await testPicture(k, $("rm-view").clientWidth / k - EM * 0.4, true);
+      const run = ++testRun, k = (G * fontState.testSize) / EM, pic = await testPicture(k, $("rm-view").clientWidth / k - EM * 0.4, true);
       const cv = $("rm-ftestcv"); if (!cv || run !== testRun) return;
       cv.width = pic.width; cv.height = pic.height; cv.getContext("2d").drawImage(pic, 0, 0);
       cv.parentNode.style.height = Math.ceil(pic.height / G) * G + "px";
     }
     $("rm-ftest").addEventListener("input", (e) => { fontState.test = e.target.value; keepState(); drawTest(); });
+    $("rm-ftestsize").addEventListener("input", (e) => { fontState.testSize = +e.target.value; keepState(); drawTest(); });
     $("rm-ftestpng").addEventListener("click", async () => {
       const k = 0.5, pic = await testPicture(k, ($("rm-view").clientWidth / (G * 2)) * EM - EM * 0.4, false), cv = document.createElement("canvas");
       cv.width = pic.width; cv.height = pic.height;
