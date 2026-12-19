@@ -35,7 +35,7 @@
   const artistHref = (name) => "#artist/" + encodeURIComponent(name);
 
   // everything that's saved online under your save code (the rest is just this device's settings)
-  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts", "log"]);
+  const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts", "log", "siteFont"]);
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
@@ -1900,7 +1900,7 @@
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
-      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet, fonts, log };
+      fit, grids: pieces, things, thingsStarted: store.get("thingsStarted", []), art, artSeeded: store.get("artSeeded", []), birth: store.get("birth", null), pixels, walls, palettes, sheets, media, pet, fonts, log, siteFont: store.get("siteFont", "Helvetica") };
   }
 
   function exportAll() {
@@ -7348,15 +7348,15 @@
     pts.forEach((p, i) => { const dd = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (dd > far) { far = dd; at = i; } });
     return rdp(pts.slice(0, at + 1)).slice(0, -1).concat(rdp(pts.slice(at).concat([pts[0]])).slice(0, -1));
   }
-  async function fontFile(f) {
+  async function fontFile(f, fill = fontState.fill) {
     if (!window.opentype) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/opentype/opentype.min.js"; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-    await loadFace(fontState.face);
+    if (fill) await loadFace(fontState.face);
     const ot = window.opentype;
     const glyphs = [new ot.Glyph({ name: ".notdef", advanceWidth: 600, path: new ot.Path() }), new ot.Glyph({ name: "space", unicode: 32, advanceWidth: Math.round(SPACE * UNIT), path: new ot.Path() })];
     const chars = [...new Set([...FONT_CHARS, ...Object.keys(f.glyphs)])].filter((ch) => ch.length === 1 && ch !== " ");
     for (const ch of chars) {
       const own = glyphOf(f, ch);
-      if (!own && !fontState.fill) continue;
+      if (!own && !fill) continue;
       let cv, b;
       if (own) { const im = await glyphImg(own); if (!im) continue; cv = blankCanvas(); cv.getContext("2d").drawImage(im, 0, 0); b = { l: own.l, r: own.r }; }
       else { const c = classicLetter(ch, fontState.face, 1); cv = c.cv; b = c.b; }
@@ -7374,6 +7374,38 @@
   }
 
   const BRUSHES = [["pen", "pen"], ["brush", "brush"], ["nib", "calligraphy"], ["pencil", "pencil"], ["spray", "spray"], ["marker", "marker"], ["pixel", "pixel"], ["line", "straight line"], ["fill", "fill"], ["erase", "eraser"], ["hand", "move around"]];
+  /* THE WHOLE SITE IN ONE FONT: Helvetica (always the default), Ballet, or one of your own.
+     Your own font is made from your drawings (letters you haven't drawn yet stay Helvetica);
+     it's kept on this device and made again when you change a letter. The choice syncs (siteFont). */
+  const SITE_PLAIN = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+  let siteFontRun = 0, siteFontTimer = 0;
+  async function applySiteFont() {
+    const run = ++siteFontRun, pick = store.get("siteFont", "Helvetica") || "Helvetica", html = document.documentElement;
+    const plain = () => html.style.removeProperty("--font");
+    try {
+      if (pick === "Helvetica") return plain();
+      if (pick.startsWith("mine:")) {
+        const f = fonts.find((x) => x.id === pick.slice(5));
+        if (!f || !Object.keys(f.glyphs || {}).length) return plain();
+        const stamp = f.id + "|" + f.updated;
+        let buf = null;
+        try { const c = JSON.parse(localStorage.getItem("siteFontFile") || "null"); if (c && c.stamp === stamp) buf = Uint8Array.from(atob(c.b64), (x) => x.charCodeAt(0)).buffer; } catch (e) {}
+        if (!buf) {
+          buf = await (await fontFile(f, false)).blob.arrayBuffer();
+          try { const u = new Uint8Array(buf); let bin = ""; for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); localStorage.setItem("siteFontFile", JSON.stringify({ stamp, b64: btoa(bin) })); } catch (e) {}
+        }
+        if (run !== siteFontRun) return;
+        const name = "own-" + f.id + "-" + run, face = new FontFace(name, buf);
+        await face.load(); document.fonts.add(face);
+        if (run === siteFontRun) html.style.setProperty("--font", `"${name}", ${SITE_PLAIN}`);
+        return;
+      }
+      await loadFace(pick);
+      if (run === siteFontRun) html.style.setProperty("--font", `"${pick}", ${SITE_PLAIN}`);
+    } catch (e) { if (run === siteFontRun) plain(); }
+  }
+  applySiteFont();
+
   function showFont() {
     const v = $("rm-view"), G = GRID_SIZE;
     if (!fonts.length) { fonts.push(newFont()); fontState.cur = fonts[0].id; saveFonts(); }
@@ -7390,6 +7422,7 @@
         <input id="rm-fname" value="${esc(f.name)}" aria-label="the font's name">
         <span class="g-tabs" title="how far apart the letters sit">${[["1", "snug"], ["0", "even"]].map(([k, l]) => `<button type="button" data-fsnug="${k}" class="${+!!f.snug === +k ? "on" : ""}">${l}</button>`).join("")}</span>
         <button type="button" id="rm-fnew">new font</button>
+        <span><span class="rm-why">whole site in</span> <select id="rm-fsite" aria-label="the font for the whole site">${[["Helvetica", "Helvetica"], ["Ballet", "Ballet"], ...fonts.map((x) => ["mine:" + x.id, x.name])].map(([k, l]) => `<option value="${esc(k)}"${k === (store.get("siteFont", "Helvetica") || "Helvetica") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></span>
         <button type="button" id="rm-fdl" title="a font file (.otf) to install and type with">download font</button>
         <button type="button" id="rm-fdel" class="rm-why">delete</button>
       </div>
@@ -7507,6 +7540,7 @@
       f.updated = new Date().toISOString(); saveFonts();
       const t = strip.querySelector(`[data-fch="${CSS.escape(ch)}"]`); if (t) tile(t);
       counts(); drawCopy(); drawTest();
+      if (store.get("siteFont", "") === "mine:" + f.id) { clearTimeout(siteFontTimer); siteFontTimer = setTimeout(applySiteFont, 4000); }     // the site catches up with your new letter
     };
 
     /* ---- brushes ---- */
@@ -7699,6 +7733,7 @@
       f.snug = b.dataset.fsnug === "1"; f.updated = new Date().toISOString(); saveFonts();
       v.querySelectorAll("[data-fsnug]").forEach((x) => x.classList.toggle("on", x === b)); drawTest();
     }));
+    $("rm-fsite").addEventListener("change", (e) => { store.set("siteFont", e.target.value); cloudSoon(); applySiteFont(); });
     $("rm-fnew").addEventListener("click", () => { const n = newFont(); fonts.push(n); fontState.cur = n.id; saveFonts(); showFont(); });
     const del = $("rm-fdel");
     del.addEventListener("click", () => { if (!confirmTwice(del, "delete this font?")) return; fonts = fonts.filter((x) => x !== f); fontState.cur = fonts.length ? fonts[fonts.length - 1].id : ""; saveFonts(); showFont(); });
