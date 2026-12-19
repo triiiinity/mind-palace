@@ -99,11 +99,16 @@ async function room(request, env, code) {
     // saved something since, this one is told (409), takes the newer copy, combines it with its own
     // changes and saves again, so nothing from either device is lost.
     const had = await env.KV.get(key);
+    let out = text;
     if (had) {
-      let was = 0; try { was = JSON.parse(had).savedAt || 0; } catch (e) {}
+      let was = 0, old = {}; try { old = JSON.parse(had); was = old.savedAt || 0; } catch (e) {}
       if (incoming.base === undefined || incoming.base === null || incoming.base !== was) return json({ error: "a newer copy is saved", savedAt: was }, 409);
+      // a page left open from before a new part of the site existed (say, the log) doesn't know about
+      // that part and would save without it. Anything the saved copy has that the new one leaves out is kept.
+      const missing = Object.keys(old).filter((k) => !(k in incoming));
+      if (missing.length) { missing.forEach((k) => { incoming[k] = old[k]; }); out = JSON.stringify(incoming); }
     }
-    await env.KV.put(key, text);
+    await env.KV.put(key, out);
     return json({ saved: new Date().toISOString() });
   }
   return json({ error: "no" }, 405);

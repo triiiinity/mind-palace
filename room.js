@@ -3939,7 +3939,7 @@
     if (window.innerWidth >= 760) input.focus();
     const draw = () => {
       let lastDay = "", html = "";
-      log.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).forEach((x) => {
+      log.filter((x) => !x.gone).sort((a, b) => String(b.at).localeCompare(String(a.at))).forEach((x) => {
         const day = dayLabel(x.at);
         if (day !== lastDay) { html += `<div class="g-row g-fday">${esc(day)}</div>`; lastDay = day; }
         const song = x.kind === "song" ? `<span class="g-lsong">${x.art ? `<img src="${esc(x.art)}" alt="" referrerpolicy="no-referrer">` : `<i>♪</i>`}${x.url && /^https:/.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t)}${x.by ? ` <span class="rm-why">${esc(x.by)}</span>` : ""}</span>` : "";
@@ -3950,7 +3950,7 @@
     const entry = (el) => log.find((x) => x.id === el.closest("[data-id]").dataset.id);
     $("rm-log").addEventListener("click", (e) => {
       const del = e.target.closest("[data-del]");
-      if (del) { if (!confirmTwice(del, "×?")) return; const x = entry(del); log = log.filter((y) => y !== x); saveLog(); draw(); return; }
+      if (del) { if (!confirmTwice(del, "×?")) return; const x = entry(del); Object.keys(x).forEach((k) => { if (k !== "id" && k !== "at") delete x[k]; }); x.gone = true; x.updated = new Date().toISOString(); saveLog(); draw(); return; }
       const t = e.target.closest("[data-edit]");
       if (t && !t.isContentEditable) { t.contentEditable = "plaintext-only"; if (!t.isContentEditable) t.contentEditable = "true"; t.focus(); }
     });
@@ -8098,6 +8098,7 @@
      this one catches up. Whichever device changed last wins.
      ============================================================ */
   const ROOM_KEYS = [...SYNC_KEYS];
+  const KEEP_ALL = ["log"];
   // two versions of one part of the room: keep everything from both. Things in both: the newer one.
   const stampOf = (x) => String((x && (x.updated || x.at || x.added || x.saved || x.t)) || "");
   function combine(here, there) {
@@ -8143,8 +8144,17 @@
       const news = force || synced == null ? (there !== store.get("localAt", 0) || force) : there !== synced;
       if (news) {
         ROOM_KEYS.forEach((k) => {
-          if (d[k] === undefined) return;
           const local = store.get(k, undefined);
+          // the log only ever grows (a deleted line is kept as a blank marker), so it's always combined,
+          // never replaced: a phone with an empty or older log can't wipe it. If this device had lines
+          // the online copy is missing, they're sent back up.
+          if (KEEP_ALL.includes(k) && Array.isArray(local) && local.length) {
+            const both = combine(local, Array.isArray(d[k]) ? d[k] : []);
+            store.set(k, both);
+            if (both.length > (Array.isArray(d[k]) ? d[k].length : 0) && !mine.includes(k)) mine.push(k);
+            return;
+          }
+          if (d[k] === undefined) return;
           store.set(k, (unknown || mine.includes(k)) && local !== undefined ? combine(local, d[k]) : d[k]);
         });
         if (d.share) store.set("share", { ...d.share, code: share.code });
