@@ -6,6 +6,7 @@
                       read with Instagram's official API
      /api/room/CODE   a room saved online under its save code
                       (GET opens it, PUT saves it)
+     /api/old/CODE    the earlier saves of that room (see keepOld)
      /api/keep/CODE/ID  (POST {u}) fetch a picture from the internet and keep a
                       copy of it as that room's file ID, so a studio wall
                       picture survives the site it came from taking it down.
@@ -30,6 +31,7 @@ export default {
     if (url.pathname === "/api/followers") return followers(env);
     if (url.pathname === "/api/public" || url.pathname.startsWith("/api/public/")) return publicCloud(request, env, decodeURIComponent(url.pathname.slice(12)));
     if (url.pathname.startsWith("/api/room/")) return room(request, env, decodeURIComponent(url.pathname.slice(10)));
+    if (url.pathname.startsWith("/api/old/")) return old(request, env, url.pathname.slice(9).split("/").map(decodeURIComponent));
     if (url.pathname.startsWith("/api/file/")) return file(request, env, url.pathname.slice(10).split("/").map(decodeURIComponent));
     if (url.pathname.startsWith("/api/keep/")) return keep(request, env, url.pathname.slice(10).split("/").map(decodeURIComponent));
     return env.ASSETS.fetch(request);           // every other address: the site's files
@@ -101,6 +103,9 @@ async function room(request, env, code) {
     const had = await env.KV.get(key);
     let out = text;
     if (had) {
+      // pages from before Dec 24 2026 could save an old room over a newer one (see pullCloud in room.js), so they
+      // can't save anymore until they're refreshed. Their changes wait in that browser.
+      if (incoming.v !== 2) return json({ error: "refresh the page to save" }, 409);
       let was = 0, old = {}; try { old = JSON.parse(had); was = old.savedAt || 0; } catch (e) {}
       if (incoming.base === undefined || incoming.base === null || incoming.base !== was) return json({ error: "a newer copy is saved", savedAt: was }, 409);
       // a page left open from before a new part of the site existed (say, the log) doesn't know about
@@ -108,10 +113,33 @@ async function room(request, env, code) {
       const missing = Object.keys(old).filter((k) => !(k in incoming));
       if (missing.length) { missing.forEach((k) => { incoming[k] = old[k]; }); out = JSON.stringify(incoming); }
     }
+    if (had) await keepOld(env, code, had);
     await env.KV.put(key, out);
     return json({ saved: new Date().toISOString() });
   }
   return json({ error: "no" }, 405);
+}
+
+/* ---------- earlier saves ----------
+   Before a room is saved over, the copy that was there is kept for 14 days (the newest 20).
+   GET /api/old/CODE lists their times, GET /api/old/CODE/TIME gives that copy. */
+async function keepOld(env, code, had) {
+  try {
+    const pre = "old:" + code + ":";
+    let at = 0; try { at = JSON.parse(had).savedAt || 0; } catch (e) {}
+    await env.KV.put(pre + String(at).padStart(14, "0"), had, { expirationTtl: 14 * 86400 });
+    const names = (await env.KV.list({ prefix: pre })).keys.map((k) => k.name).sort();
+    for (const n of names.slice(0, -20)) await env.KV.delete(n);
+  } catch (e) { /* never stop a save because of this */ }
+}
+async function old(request, env, [code, at]) {
+  const json = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  if (request.method !== "GET") return json({ error: "no" }, 405);
+  if (!CODE.test(code || "") || (at && !/^\d{1,14}$/.test(at))) return json({ error: "that isn't a save code" }, 400);
+  if (!env.KV) return json({ error: "online saving isn't switched on" }, 503);
+  const pre = "old:" + code + ":";
+  if (!at) return json({ saves: (await env.KV.list({ prefix: pre })).keys.map((k) => +k.name.slice(pre.length)).sort((a, b) => b - a) });
+  return json((await env.KV.get(pre + at.padStart(14, "0"))) || { error: "no such save" });
 }
 
 /* ---------- what visitors see: the home cloud's pictures, collection, grids and colors ----------

@@ -47,10 +47,19 @@
           let dirty = {}; try { dirty = JSON.parse(localStorage.getItem("room:dirty")) || {}; } catch (e) {}
           dirty[k] = Date.now(); localStorage.setItem("room:dirty", JSON.stringify(dirty));
         }
-        localStorage.setItem("room:" + k, text);
-      } catch (e) { if (SYNC_KEYS.has(k)) storageFull = true; /* storage full or blocked: save online right away instead (see saveDue) */ }
+        try { localStorage.setItem("room:" + k, text); }
+        catch (e) { dropCaches(); localStorage.setItem("room:" + k, text); }     // full: let go of the caches and try once more
+      } catch (e) {
+        // storage full or blocked: save online right away instead (see saveDue). What's kept in this browser is now
+        // behind, so it isn't trusted the next time the site opens (see pullCloud)
+        if (SYNC_KEYS.has(k)) { storageFull = true; try { localStorage.removeItem("room:syncOk"); } catch (e2) {} }
+      }
     }
   };
+  function dropCaches() {
+    Object.keys(localStorage).filter((k) => k.startsWith("room:c:") || k === "siteFontFile").forEach((k) => localStorage.removeItem(k));
+  }
+  let tooFull = false;         // the online room doesn't fit in this browser: this page is showing an older room, so it must never save online
   let storageFull = false;     // this browser couldn't keep a change, so it has to go online soon
   let catchingUp = false;      // true while this page swaps in your other device's newer room and reloads: nothing old gets saved over it
   // when this device last changed something, as the page opens (for catching up with your other device)
@@ -1896,7 +1905,7 @@
   }
   function exportData() {
     const thumbs = [];
-    return { thumbs, ...exportRaw(), colors: packColors(colors, thumbs) };
+    return { thumbs, v: 2, ...exportRaw(), colors: packColors(colors, thumbs) };
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
@@ -2009,6 +2018,7 @@
   };
   async function cloudSave() {
     if (!share.code) return false;
+    if (tooFull) { cloudState = "this browser is out of room, so it can't save"; const el = $("rm-cloudst"); if (el) el.textContent = cloudState; return false; }
     clearTimeout(cloudTimer); cloudTimer = null; triedAt = Date.now();
     try {
       const data = exportData(), started = Date.now();
@@ -2280,6 +2290,7 @@
     return list;
   }
   async function publishCloud() {
+    if (tooFull) return;
     if (!share.code) return;
     try {
       const ok = (u) => typeof u === "string" && u && !/\/api\/|^blob:|^pic:/.test(u);     // never a link with your save code in it
@@ -8137,12 +8148,21 @@
       if (!r.ok) return false;
       const d = unpackRoom(await r.json());
       const there = d.savedAt || 0, synced = store.get("syncedAt", null);
+      // syncOk is only set once a whole room was kept in this browser. Without it, what's here may be an old or half
+      // copy (the browser ran out of space), so the online room is taken again and wins over same-aged things here.
+      const trusted = store.get("syncOk", 0) === 2;
       const dirty = store.get("dirty", {}), mine = Object.keys(dirty).filter((k) => SYNC_KEYS.has(k));
       if (force) mine.length = 0;
       // first time with this version of the site: anything changed here after the online copy counts as this device's own
       const unknown = synced == null && !force && store.get("localAt", 0) > there;
-      const news = force || synced == null ? (there !== store.get("localAt", 0) || force) : there !== synced;
+      const news = !trusted || force || (synced == null ? there !== store.get("localAt", 0) : there !== synced);
       if (news) {
+        // all or nothing: if any part doesn't fit, everything goes back to how it was and this device stays unsynced.
+        // (Before, the parts that didn't fit were skipped, the device still counted as caught up, and its old
+        // things were saved over the newer ones.)
+        dropCaches();
+        const before = new Map([...ROOM_KEYS, "share", "dirty"].map((k) => [k, localStorage.getItem("room:" + k)]));
+        const wasFull = storageFull; storageFull = false;
         ROOM_KEYS.forEach((k) => {
           const local = store.get(k, undefined);
           // the log only ever grows (a deleted line is kept as a blank marker), so it's always combined,
@@ -8155,10 +8175,18 @@
             return;
           }
           if (d[k] === undefined) return;
-          store.set(k, (unknown || mine.includes(k)) && local !== undefined ? combine(local, d[k]) : d[k]);
+          store.set(k, (unknown || mine.includes(k)) && local !== undefined ? (trusted ? combine(local, d[k]) : combine(d[k], local)) : d[k]);
         });
+        if (storageFull) {
+          before.forEach((v, k) => localStorage.removeItem("room:" + k));
+          before.forEach((v, k) => { if (v != null) localStorage.setItem("room:" + k, v); });
+          tooFull = true;
+          alertLine("this browser is out of room for your newest save, so you're seeing an older one. changes here won't save online");
+          return false;
+        }
+        storageFull = wasFull;
         if (d.share) store.set("share", { ...d.share, code: share.code });
-        store.set("syncedAt", there);
+        store.set("syncedAt", there); store.set("syncOk", 2);
         if (unknown || mine.length) {     // this device still has things to send: keep them marked, send after reload
           const keep = {}; (unknown ? ROOM_KEYS : mine).forEach((k) => { keep[k] = Date.now(); });
           localStorage.setItem("room:dirty", JSON.stringify(keep)); store.set("localAt", Date.now());
@@ -8174,7 +8202,7 @@
   }
   // leaving the page (or switching apps): if a save is due, do it right away
   document.addEventListener("visibilitychange", () => {
-    if (catchingUp) return;
+    if (catchingUp || tooFull) return;
     if (document.visibilityState === "hidden") {
       if (share.code && caughtUp) publishCloud();
       if (share.code && caughtUp && saveDue()) {
@@ -8236,7 +8264,7 @@
       try {
         share.code = code; store.set("share", share); store.set("localAt", 0);
         const newer = await pullCloud(0, true);
-        if (!newer) throw new Error("no room with that code");
+        if (!newer) throw new Error(tooFull ? "this browser is out of room for it" : "no room with that code");
         location.hash = "#home"; location.reload();
       } catch (err) { $("rm-sst").textContent = err.message; }
     });
