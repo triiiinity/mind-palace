@@ -17,7 +17,8 @@ const PORTFOLIO = "https://trinitylester.trinityl-lester.workers.dev";
 
 /* the menu on the left: one grid square per page, each with its own little
    drawing. [page (the part after # in the address), name (shows on hover), icon].
-   Add, remove or reorder pages here. The icons are in MENU_ICONS below. */
+   Add, remove or reorder pages here. (The color bank is off the menu since Dec 24;
+   it still opens at #bank. To put it back: ["bank", "color bank", "swatches"].) The icons are in MENU_ICONS below. */
 const MENU = [
   ["home", "home", "home"],
   ["recent", "recent", "clock"],
@@ -31,7 +32,6 @@ const MENU = [
   ["wall", "studio wall", "wall"],
   ["order", "order of operations", "steps"],
   ["images", "images", "image"],
-  ["bank", "color bank", "swatches"],
   ["pet", "pet", "paw"],
   ["media", "books & movies", "media"],
   ["library", "library", "book"],

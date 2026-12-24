@@ -36,32 +36,18 @@
 
   // everything that's saved online under your save code (the rest is just this device's settings)
   const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts", "log", "siteFont"]);
-  // colors picked from the same picture share it: in this browser only the first one keeps the picture, the others
-  // say "@c:" and that color's id (a phone's browser holds very little). Everywhere else they're whole colors.
-  function shrinkColors(list) {
-    if (!Array.isArray(list)) return list;
-    const first = new Map(), ids = new Set();
-    return list.map((c) => {
-      const th = c && c.from && c.from.thumb, dup = c && ids.has(c.id); if (c) ids.add(c.id);
-      if (typeof th !== "string" || th.length < 60) return c;
-      if (first.has(th)) return { ...c, from: { ...c.from, thumb: "@c:" + first.get(th) } };
-      if (c.id != null && !dup) first.set(th, c.id);
-      return c;
-    });
-  }
-  function wholeColors(list) {
-    if (!Array.isArray(list)) return list;
-    const ref = (c) => { const th = c && c.from && c.from.thumb; return typeof th === "string" && th.startsWith("@c:") ? th.slice(3) : null; };
-    if (!list.some((c) => ref(c) != null)) return list;
-    const by = new Map(); list.forEach((c) => { if (c && ref(c) == null && c.from && !by.has(String(c.id))) by.set(String(c.id), c.from.thumb); });
-    return list.map((c) => ref(c) != null ? { ...c, from: { ...c.from, thumb: by.get(ref(c)) || "" } } : c);
-  }
+  // colors are kept without the little picture they were picked from (Dec 24: it took too much space).
+  // Colors saved before that, on any device or in a backup, lose it here.
+  const bareColors = (list) => Array.isArray(list) ? list.map((c) => {
+    if (!c || !c.from || c.from.thumb === undefined) return c;
+    const { thumb, ...from } = c.from; return { ...c, from };
+  }) : list;
   const store = {
-    get(k, d) { try { let v = JSON.parse(localStorage.getItem("room:" + k)); if (k === "colors") v = wholeColors(v); return v == null ? d : v; } catch (e) { return d; } },
+    get(k, d) { try { let v = JSON.parse(localStorage.getItem("room:" + k)); if (k === "colors") v = bareColors(v); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
       if (catchingUp) return;
       try {
-        const text = JSON.stringify(k === "colors" ? shrinkColors(v) : v);
+        const text = JSON.stringify(k === "colors" ? bareColors(v) : v);
         // remember which parts of the room changed on this device since it last synced, so two devices can be combined
         if (SYNC_KEYS.has(k) && localStorage.getItem("room:" + k) !== text) {
           let dirty = {}; try { dirty = JSON.parse(localStorage.getItem("room:dirty")) || {}; } catch (e) {}
@@ -84,10 +70,10 @@
   let catchingUp = false;      // true while this page swaps in your other device's newer room and reloads: nothing old gets saved over it
   // when this device last changed something, as the page opens (for catching up with your other device)
   const OPENED_AT = store.get("localAt", 0);
-  // colors kept the old way (every color with its own picture): make them smaller, without counting it as a change
+  // colors still kept with their pictures: take those out, without counting it as a change
   try {
     const was = localStorage.getItem("room:colors");
-    if (was) { const small = JSON.stringify(shrinkColors(wholeColors(JSON.parse(was)))); if (small.length < was.length) localStorage.setItem("room:colors", small); }
+    if (was) { const small = JSON.stringify(bareColors(JSON.parse(was))); if (small.length < was.length) localStorage.setItem("room:colors", small); }
   } catch (e) { /* storage blocked */ }
   // museum answers are cached so pages open fast; keep that cache under about 1.5 MB (0.4 on a phone, whose browser holds less) so the browser's
   // storage (about 5 MB for the whole site) always has room for your own things
@@ -114,7 +100,7 @@
   let commissions = store.get("commissions", []);
   let legend = store.get("legend", null) || R.STRING_COLORS.map((c) => ({ ...c }));
   let natureTags = store.get("natureTags", null) || R.NATURE_TAGS.map((t) => ({ t, on: true }));
-  let colors = store.get("colors", []);                   // picked colors: {id, hex, side, from:{title, artist, thumb}}
+  let colors = store.get("colors", []);                   // picked colors: {id, hex, side, from:{title, artist}}
   let combos = store.get("combos", []);                   // saved color combinations: {id, name, hexes, layout}
   let lists = store.get("lists", null) || (R.STARTING_LISTS || []).map((l) => ({ id: uid(), name: l.name, items: l.items.map((t) => ({ id: uid(), t, done: false })) }));
   let gardenReady = false;                                // the garden (bottom of the page) draws once everything is set up
@@ -1549,7 +1535,7 @@
       if (!readable) return;
       const hex = colorAt(e);
       if (!hex) return;
-      colors.push({ id: uid(), hex, side, from: { title: w.title || "", artist: w.artist || "", thumb: w.keepThumb || w.thumb || "" }, t: today() });
+      colors.push({ id: uid(), hex, side, from: { title: w.title || "", artist: w.artist || "" }, t: today() });
       saveAll(); drawRecent(hex);
     });
   }
@@ -1894,22 +1880,9 @@
     c.querySelector(".rm-x").addEventListener("click", () => { c.hidden = true; });
   }
 
-  // saving smaller: the color bank repeats the same little picture for every color picked from it,
-  // so online each picture is kept once (in "thumbs") and the colors point to it
-  function packColors(list, table) {
-    const seen = new Map();
-    return list.map((c) => {
-      const th = c.from && c.from.thumb;
-      if (!th || !/^data:/.test(th)) return c;
-      if (!seen.has(th)) { seen.set(th, "@t" + table.length); table.push(th); }
-      return { ...c, from: { ...c.from, thumb: seen.get(th) } };
-    });
-  }
   function unpackRoom(d) {
-    if (d && d.thumbs && Array.isArray(d.colors))
-      d.colors = d.colors.map((c) => { const th = c.from && c.from.thumb; return th && /^@t\d+$/.test(th) ? { ...c, from: { ...c.from, thumb: d.thumbs[+th.slice(2)] || "" } } : c; });
-    if (d) delete d.thumbs;
-    if (d && Array.isArray(d.colors)) d.colors = wholeColors(d.colors);
+    if (d) delete d.thumbs;     // older saves kept the colors' pictures here
+    if (d && Array.isArray(d.colors)) d.colors = bareColors(d.colors);
     return d;
   }
   // big pictures kept inside the room (changed photos): move them to file storage, keep a small preview
@@ -1931,8 +1904,7 @@
     moveBigPictures.busy = false;
   }
   function exportData() {
-    const thumbs = [];
-    return { thumbs, v: 2, ...exportRaw(), colors: packColors(colors, thumbs) };
+    return { thumbs: [], v: 2, ...exportRaw(), colors: bareColors(colors) };     // thumbs stays, empty: the server keeps any part that's left out
   }
   function exportRaw() {
     return { room: 4, exported: new Date().toISOString(), savedAt: store.get("localAt", 0), mine, dismissed, lineAdds, collection, ideas, commissions, palace, legend, natureTags, colors, combos, lists, share, goals, notes, books,
@@ -2968,7 +2940,7 @@
     const out = [];
     for (const t of things) {
       const u = await cutUrl(t).catch(() => "");
-      if (u) out.push({ id: "th-" + t.id, kind: "thing", title: t.title || "", artist: "", tags: t.tags || [], thumb: u, img: u, keepThumb: t.pixel });
+      if (u) out.push({ id: "th-" + t.id, kind: "thing", title: t.title || "", artist: "", tags: t.tags || [], thumb: u, img: u });
     }
     return out;
   }
@@ -3168,7 +3140,6 @@
         pop.innerHTML = `<button class="rm-x" type="button" aria-label="close">×</button>
           <div class="rm-popsw" style="background:${esc(c.hex)}"></div>
           <p><b>${esc(c.hex)}</b>${c.from && c.from.title ? `<br><span class="rm-why">from ${esc(c.from.title)}${c.from.artist ? ", " + esc(c.from.artist) : ""}</span>` : ""}</p>
-          ${c.from && c.from.thumb ? `<img src="${esc(c.from.thumb)}" alt="" referrerpolicy="no-referrer">` : ""}
           <div class="rm-mbtns"><button type="button" data-a="copy">copy hex</button><button type="button" data-a="table">${onTable ? "on the table ✓" : "put on the table"}</button><button type="button" data-a="move">move the colors around →</button><button type="button" class="rm-del" data-a="del">delete</button></div>`;
         pop.hidden = false;
         pop.querySelector(".rm-x").addEventListener("click", () => { pop.hidden = true; });
