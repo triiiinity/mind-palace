@@ -36,12 +36,32 @@
 
   // everything that's saved online under your save code (the rest is just this device's settings)
   const SYNC_KEYS = new Set(["mine", "dismissed", "lineAdds", "collection", "ideas", "commissions", "palace", "legend", "natureTags", "colors", "combos", "lists", "goals", "notes", "books", "fit", "grids", "things", "thingsStarted", "art", "artSeeded", "birth", "pixels", "walls", "palettes", "sheets", "pet", "media", "fonts", "log", "siteFont"]);
+  // colors picked from the same picture share it: in this browser only the first one keeps the picture, the others
+  // say "@c:" and that color's id (a phone's browser holds very little). Everywhere else they're whole colors.
+  function shrinkColors(list) {
+    if (!Array.isArray(list)) return list;
+    const first = new Map(), ids = new Set();
+    return list.map((c) => {
+      const th = c && c.from && c.from.thumb, dup = c && ids.has(c.id); if (c) ids.add(c.id);
+      if (typeof th !== "string" || th.length < 60) return c;
+      if (first.has(th)) return { ...c, from: { ...c.from, thumb: "@c:" + first.get(th) } };
+      if (c.id != null && !dup) first.set(th, c.id);
+      return c;
+    });
+  }
+  function wholeColors(list) {
+    if (!Array.isArray(list)) return list;
+    const ref = (c) => { const th = c && c.from && c.from.thumb; return typeof th === "string" && th.startsWith("@c:") ? th.slice(3) : null; };
+    if (!list.some((c) => ref(c) != null)) return list;
+    const by = new Map(); list.forEach((c) => { if (c && ref(c) == null && c.from && !by.has(String(c.id))) by.set(String(c.id), c.from.thumb); });
+    return list.map((c) => ref(c) != null ? { ...c, from: { ...c.from, thumb: by.get(ref(c)) || "" } } : c);
+  }
   const store = {
-    get(k, d) { try { const v = JSON.parse(localStorage.getItem("room:" + k)); return v == null ? d : v; } catch (e) { return d; } },
+    get(k, d) { try { let v = JSON.parse(localStorage.getItem("room:" + k)); if (k === "colors") v = wholeColors(v); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) {
       if (catchingUp) return;
       try {
-        const text = JSON.stringify(v);
+        const text = JSON.stringify(k === "colors" ? shrinkColors(v) : v);
         // remember which parts of the room changed on this device since it last synced, so two devices can be combined
         if (SYNC_KEYS.has(k) && localStorage.getItem("room:" + k) !== text) {
           let dirty = {}; try { dirty = JSON.parse(localStorage.getItem("room:dirty")) || {}; } catch (e) {}
@@ -64,15 +84,21 @@
   let catchingUp = false;      // true while this page swaps in your other device's newer room and reloads: nothing old gets saved over it
   // when this device last changed something, as the page opens (for catching up with your other device)
   const OPENED_AT = store.get("localAt", 0);
-  // museum answers are cached so pages open fast; keep that cache under about 1.5 MB so the browser's
+  // colors kept the old way (every color with its own picture): make them smaller, without counting it as a change
+  try {
+    const was = localStorage.getItem("room:colors");
+    if (was) { const small = JSON.stringify(shrinkColors(wholeColors(JSON.parse(was)))); if (small.length < was.length) localStorage.setItem("room:colors", small); }
+  } catch (e) { /* storage blocked */ }
+  // museum answers are cached so pages open fast; keep that cache under about 1.5 MB (0.4 on a phone, whose browser holds less) so the browser's
   // storage (about 5 MB for the whole site) always has room for your own things
   (function pruneCache() {
     try {
       const keys = Object.keys(localStorage).filter((k) => k.startsWith("room:c:"));
       let size = keys.reduce((t, k) => t + localStorage.getItem(k).length, 0);
-      if (size < 1.5e6) return;
+      const phone = matchMedia("(pointer: coarse)").matches;
+      if (size < (phone ? 4e5 : 1.5e6)) return;
       const aged = keys.map((k) => { let t = 0; try { t = JSON.parse(localStorage.getItem(k)).t || 0; } catch (e) {} return [k, t]; }).sort((a, b) => a[1] - b[1]);
-      for (const [k] of aged) { if (size < 1e6) break; size -= localStorage.getItem(k).length; localStorage.removeItem(k); }
+      for (const [k] of aged) { if (size < (phone ? 2.5e5 : 1e6)) break; size -= localStorage.getItem(k).length; localStorage.removeItem(k); }
     } catch (e) { /* storage blocked */ }
   })();
   const cacheGet = (k, days) => { const c = store.get("c:" + k, null); return c && Date.now() - c.t < days * 864e5 ? c.v : null; };
@@ -1883,6 +1909,7 @@
     if (d && d.thumbs && Array.isArray(d.colors))
       d.colors = d.colors.map((c) => { const th = c.from && c.from.thumb; return th && /^@t\d+$/.test(th) ? { ...c, from: { ...c.from, thumb: d.thumbs[+th.slice(2)] || "" } } : c; });
     if (d) delete d.thumbs;
+    if (d && Array.isArray(d.colors)) d.colors = wholeColors(d.colors);
     return d;
   }
   // big pictures kept inside the room (changed photos): move them to file storage, keep a small preview
